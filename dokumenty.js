@@ -302,7 +302,8 @@
       '<label>Документы <span class="mute">' + dd.length + '</span></label>' +
       (dd.length ? '<div>' + dd.map(d => '<div class="row w" onclick="dokPokaz(\'' + jsq(d.id) + '\')"><div class="av dk">' + I(/pdf/.test(d.mime) ? 'note' : 'image', 1) + '</div><div class="g"><div class="t">' + esc(d.tytul) + '</div>' +
         '<div class="mute meta">' + esc(d.rozmiar ? Math.max(1, Math.round(d.rozmiar / 1024)) + ' КБ' : '') + '</div></div></div>').join('') + '</div>' : '<div class="empty mala">Документов пока нет</div>') +
-      '<div class="dwa" style="margin-top:12px"><label class="btn"><input type="file" accept="image/*,application/pdf" multiple hidden onchange="sprPliki(this,\'' + jsq(id) + '\')">' + I('upload', 1) + 'Добавить файлы</label>' +
+      '<input type="file" id="sprF" accept="image/*,application/pdf" multiple hidden onchange="sprPliki(this,\'' + jsq(id) + '\')">' +
+      '<div class="dwa" style="margin-top:12px"><button class="btn" onclick="document.getElementById(\'sprF\').click()">' + I('upload', 1) + 'Добавить файлы</button>' +
       '<button class="btn2" onclick="sprDodajDok(\'' + jsq(id) + '\')">' + I('note', 1) + 'Из загруженных</button></div>' +
       '<div class="dwa" style="margin-top:10px"><button class="btn2" onclick="sprEdytuj(\'' + jsq(id) + '\')">' + I('pen', 1) + 'Изменить</button><button class="btn2" onclick="sprUsunPytaj(\'' + jsq(id) + '\')">' + I('trash', 1) + 'Удалить</button></div>' +
       (sprawy().length > 1 ? '<div style="margin-top:10px"><button class="btn2 szer" onclick="sprScal(\'' + jsq(id) + '\')">Слить с другим событием…</button></div>' : '') +
