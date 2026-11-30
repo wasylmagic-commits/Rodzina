@@ -1,4 +1,5 @@
-/* dokumenty.js — Rodzina 0.9 (1.12.2026)
+/* dokumenty.js — Rodzina 0.9.1 (1.12.2026)
+ * 0.9.1: „Слить с другим событием…” (документы и заметка переезжают, лишнее событие удаляется), короткая кнопка „К событию” в карточке документа.
  * 0.9: «События» (serwer ≥ 0.10.0): jedno wydarzenie (operacja, kuracja, wizyta) = jedna data, status, adres, telefon, długa notatka (do 40 tys. znaków) i dowolnie wiele podpiętych dokumentów; dokument można zrobić wydarzeniem albo podpiąć do istniejącego; pliki można dodać prosto do wydarzenia (kilka naraz).
  * 0.8: wizyty — status (ждёт записи / записан / был), к кому и куда, adres, telefon, data i godzina wizyty → wydarzenie z przypomnieniem (serwer ≥ 0.9.0); karty „Ближайшие визиты” i „Ждут записи”.
  * 0.3:
@@ -131,7 +132,7 @@
   function blokSprawyDok(d) {
     if (!sprOk()) return '';
     const sp = d.sprawa ? sprawa(d.sprawa) : null;
-    if (sp) return '<div class="dwa" style="margin-top:10px"><button class="btn2" onclick="sprPokaz(\'' + jsq(sp.id) + '\')">' + I('cal', 1) + 'Событие: ' + esc(sp.tytul.length > 18 ? sp.tytul.slice(0, 17) + '…' : sp.tytul) + '</button>' +
+    if (sp) return '<div class="dwa" style="margin-top:10px"><button class="btn2" onclick="sprPokaz(\'' + jsq(sp.id) + '\')">' + I('cal', 1) + 'К событию</button>' +
       '<button class="btn2" onclick="sprOdepnij(\'' + jsq(sp.id) + '\',\'' + jsq(d.id) + '\')">Открепить</button></div>';
     return '<div class="dwa" style="margin-top:10px"><button class="btn2" onclick="sprZDok(\'' + jsq(d.id) + '\')">' + I('cal', 1) + 'Сделать событием</button>' +
       (sprawy().length ? '<button class="btn2" onclick="sprWybierz(\'' + jsq(d.id) + '\')">В событие…</button>' : '') + '</div>';
@@ -262,7 +263,28 @@
       '<div class="dwa" style="margin-top:12px"><label class="btn"><input type="file" accept="image/*,application/pdf" multiple hidden onchange="sprPliki(this,\'' + jsq(id) + '\')">' + I('upload', 1) + 'Добавить файлы</label>' +
       '<button class="btn2" onclick="sprDodajDok(\'' + jsq(id) + '\')">' + I('note', 1) + 'Из загруженных</button></div>' +
       '<div class="dwa" style="margin-top:10px"><button class="btn2" onclick="sprEdytuj(\'' + jsq(id) + '\')">' + I('pen', 1) + 'Изменить</button><button class="btn2" onclick="sprUsunPytaj(\'' + jsq(id) + '\')">' + I('trash', 1) + 'Удалить</button></div>' +
+      (sprawy().length > 1 ? '<div style="margin-top:10px"><button class="btn2 szer" onclick="sprScal(\'' + jsq(id) + '\')">Слить с другим событием…</button></div>' : '') +
       '<div class="ab"><button class="btn2" onclick="arkZamknij()">Закрыть</button></div>');
+  };
+  // слить событие src в другое (tgt): документы переезжают, заметка дописывается, лишнее событие и его напоминание удаляются
+  window.sprScal = src => {
+    const s = sprawa(src); if (!s) return;
+    ark('<h4>Слить «' + esc(s.tytul) + '» в какое событие?</h4><div class="mute" style="margin-bottom:8px">Документы и заметка переедут туда, это событие исчезнет.</div>' +
+      sprawy().filter(x => x.id !== src).map(x => '<div class="row w" onclick="sprScalDo(\'' + jsq(src) + '\',\'' + jsq(x.id) + '\')"><div class="av dk">' + I(ikonaKat(x.kategoria), 1) + '</div><div class="g"><div class="t">' + esc(x.tytul) + '</div>' +
+        '<div class="mute meta">' + esc(czyje(x.wlasciciel)) + (x.wizyta ? '<i class="kropka"></i>' + esc(wizTekst(x.wizyta)) : '') + '</div></div></div>').join('') +
+      '<div class="ab"><button class="btn2" onclick="sprPokaz(\'' + jsq(src) + '\')">Назад</button></div>');
+  };
+  window.sprScalDo = async (src, tgt) => {
+    const s = sprawa(src), t = sprawa(tgt); if (!s || !t) return arkZamknij();
+    const ids = iloscDok(src).map(d => d.id);
+    const nota = s.notatka && s.notatka.trim() && t.notatka.indexOf(s.notatka.trim()) < 0 ? (t.notatka ? t.notatka + '\n\n' : '') + s.notatka.trim() : null;
+    arkZamknij();
+    try {
+      if (ids.length) await wyslijDlugo('sprawaDok', { sprawa: tgt, dok: ids }, x => { x.dokumenty.forEach(d => { if (ids.indexOf(d.id) >= 0) d.sprawa = tgt; }); }, 'Документы перенесены');
+      if (nota !== null) await wyslijDlugo('sprawaZapisz', { id: tgt, notatka: nota.slice(0, 40000) }, x => { const y = (x.sprawy || []).find(z => z.id === tgt); if (y) y.notatka = nota.slice(0, 40000); });
+      await wyslijDlugo('sprawaUsun', { id: src }, x => { x.sprawy = (x.sprawy || []).filter(z => z.id !== src); }, 'События слиты');
+      sprPokaz(tgt);
+    } catch (e) {}
   };
   window.sprStatus = (id, st) => { arkZamknij(); zmiana('sprawaZapisz', { id: id, status: st }, x => { const y = (x.sprawy || []).find(z => z.id === id); if (y) y.status = st; }, 'Отмечено'); };
   window.sprUsunPytaj = id => {
