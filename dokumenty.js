@@ -36,14 +36,14 @@
 
   window.wDok = function () {
     if (!D.kategorie) return '<div class="card"><h3>' + I('update', 1) + 'Нужно обновление сервера</h3>Документы заработают после установки обновления: Ещё → Обновление системы.</div>';
-    const wsz = D.dokumenty || [];
+    const wszAll = D.dokumenty || [], wsz = SZUKAJ ? wszAll : wszAll.filter(d => !d.sprawa);   // документы события лежат внутри события (в поиске видны все)
     let h = '<div class="dwa" style="margin-bottom:14px">' +
       '<label class="btn"><input type="file" accept="image/*" capture="environment" hidden onchange="dokZdjecia(this,1)">' + I('camera', 1) + 'Сфотографировать</label>' +
       '<label class="btn btn-j"><input type="file" accept="image/*,application/pdf" multiple hidden onchange="dokZdjecia(this,0)">' + I('upload', 1) + 'Загрузить</label></div>' +
       '<a class="btn2 szer" style="margin:-4px 0 14px" href="' + csLink() + '">' + I('note', 1) + 'CamScanner</a>';
     if (sprOk()) h += '<button class="btn2 szer" style="margin:-4px 0 14px" onclick="sprNowa()">' + I('cal', 1) + 'Новое событие (операция, лечение…)</button>';
     h += dokKarta();
-    if (wsz.length > 6) h += '<input type="search" placeholder="Поиск по документам" value="' + esc(SZUKAJ) + '" oninput="dokSzukaj(this.value)">';
+    if (wszAll.length > 6) h += '<input type="search" placeholder="Поиск по документам" value="' + esc(SZUKAJ) + '" oninput="dokSzukaj(this.value)">';
     const licz = k => wsz.filter(d => d.kategoria === k).length;
     h += '<div class="seg">' + [['wszystkie', 'Все']].concat(kategorie().filter(k => licz(k[0])).map(k => [k[0], k[1]])).map(([k, n]) =>
       '<button class="' + (KAT === k ? 'on' : '') + '" onclick="dokKat(\'' + k + '\')">' + (k === 'wszystkie' ? '' : I(ikonaKat(k), 1)) + esc(n) + (k === 'wszystkie' ? ' <em class="licz">' + wsz.length + '</em>' : '') + '</button>').join('') + '</div>';
@@ -51,6 +51,7 @@
       const q0 = SZUKAJ.toLowerCase(), sl = sprawy().filter(x => (KAT === 'wszystkie' || x.kategoria === KAT) && (!q0 || (x.tytul + ' ' + x.notatka + ' ' + czyje(x.wlasciciel) + ' ' + x.do_kogo + ' ' + x.adres).toLowerCase().indexOf(q0) >= 0));
       if (sl.length) h += '<div class="card"><h3>' + I('cal', 1) + 'События <span class="mute">' + sl.length + '</span></h3>' + sl.map(x => wierszWiz(x, 'sprawa', 1)).join('') + '</div>';
     }
+    if (!wsz.length && sprOk() && sprawy().length) return h;
     if (!wsz.length) return h + '<div class="card"><div class="empty">Документов пока нет.<br>Сфотографируй полис, техпаспорт или справку — я выровняю, сделаю PDF и подскажу, куда положить.</div></div>';
     const q = SZUKAJ.toLowerCase();
     const lista = wsz.filter(d => (KAT === 'wszystkie' || d.kategoria === KAT) && (!q || (d.tytul + ' ' + d.notatka + ' ' + czyje(d.wlasciciel) + ' ' + nazwaAuta(d.auto) + ' ' + (d.do_kogo || '') + ' ' + (d.adres || '')).toLowerCase().indexOf(q) >= 0));
