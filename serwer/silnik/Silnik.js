@@ -1,5 +1,6 @@
 /* =====================================================================
  * RODZINA — SILNIK aplikacji rodzinnej — v0.9.0, 23.11.2026
+ * 0.10.0: „sprawy” (wydarzenia): jedna sprawa = wizyta/operacja/zdarzenie z JEDNĄ datą, statusem, adresem, telefonem i długą notatką (do ~40 tys. znaków) oraz dowolną liczbą podpiętych dokumentów (kolumna Dokumenty.sprawa); jedno przypomnienie (wydarzenie spr_<id>); długa notatka także przy zwykłym dokumencie.
  * 0.9.0: dokumenty z wizytą: pola status (czeka/umowione/zrobione), do_kogo, adres, telefon, wizyta (data i godzina), wydarzenie; wizyta tworzy wydarzenie z przypomnieniem na 2 godziny przed (wizytaSync_), skierowania „czeka na zapis” w poniedziałkowej porannej wiadomości; Claude wyciąga z dokumentu lekarza/usługę, adres, telefon i datę wizyty, jeśli jest wydrukowana.
  * 0.8.2: „Еду домой” — dla każdego, kto naciska, osobna lista osób, które to widzą (klucz widza_<id>); domyślnie pozostali rodzice.
  * 0.8.1: wydatki: „kto kupił” — domyślnie ten, kto zrobił zdjęcie paragonu (można zmienić), podsumowanie miesiąca według osób.
@@ -26,8 +27,8 @@
  * ===================================================================== */
 
 const TZ = 'Europe/Warsaw';
-const WERSJA = '0.9.2';
-const SCHEMAT = '10';
+const WERSJA = '0.10.0';
+const SCHEMAT = '11';
 
 const ARKUSZE = {
   Ludzie:        ['id', 'imie', 'rola', 'klucz', 'push', 'cisza_od', 'cisza_do', 'nazwisko', 'telefon', 'adres', 'prawo_jazdy'],
@@ -44,7 +45,8 @@ const ARKUSZE = {
   Zakupy:        ['id', 'nazwa', 'dodal', 'czas', 'kupione', 'kupil', 'czas_kupna'],   // stary arkusz v0.1 — tylko do migracji
   Powiadomienia: ['id', 'dla', 'tekst', 'czas', 'status', 'pilne', 'push'],
   Ustawienia:    ['klucz', 'wartosc', 'opis'],
-  Dokumenty:     ['id', 'tytul', 'kategoria', 'wlasciciel', 'auto', 'widocznosc', 'plik', 'mime', 'nazwa_pliku', 'rozmiar', 'wazny_do', 'sos', 'notatka', 'od', 'czas', 'status', 'do_kogo', 'adres', 'telefon', 'wizyta', 'wydarzenie'],
+  Dokumenty:     ['id', 'tytul', 'kategoria', 'wlasciciel', 'auto', 'widocznosc', 'plik', 'mime', 'nazwa_pliku', 'rozmiar', 'wazny_do', 'sos', 'notatka', 'od', 'czas', 'status', 'do_kogo', 'adres', 'telefon', 'wizyta', 'wydarzenie', 'sprawa'],
+  Sprawy:        ['id', 'tytul', 'kategoria', 'wlasciciel', 'widocznosc', 'status', 'do_kogo', 'adres', 'telefon', 'wizyta', 'wydarzenie', 'notatka', 'od', 'czas'],   // 0.10.0: wizyta/operacja z wieloma dokumentami
   Dziennik:      ['czas', 'zrodlo', 'plik', 'status', 'odpowiedz'],
   Slownik:       ['slowo', 'znaczenie', 'dzial', 'czas'],   // 0.9.1: słownik rodzinnego suржика (słowo → co znaczy)
   Auta:          ['id', 'nazwa', 'marka', 'nr_rej', 'vin', 'rok', 'silnik', 'ubezpieczyciel', 'polisa', 'polisa_do', 'tel_szkody', 'tel_assistance', 'ac', 'notatka', 'czas', 'kolor']
@@ -62,6 +64,7 @@ const KATEGORIE = [
 ];
 const DOK_FOLDER = 'Rodzina_Dokumenty';
 const DOK_MAX = 20 * 1024 * 1024;
+const NOTATKA_MAX = 40000;   // komórka arkusza mieści 50 tys. znaków
 
 // ustawienia domyślne (opis po rosyjsku — arkusz czyta rodzina)
 const USTAWIENIA_START = [
@@ -554,9 +557,10 @@ const API = {
     const plik = folderKat_(kat[0]).createFile(Utilities.newBlob(bajty, mime, nazwa));
     dodaj_('Dokumenty', { id: id, tytul: tytul, kategoria: kat[0], wlasciciel: wlasciciel_(p.wlasciciel, ja), auto: p.auto || '',
       widocznosc: widocznosc_(p.widocznosc, kat), plik: plik.getId(), mime: mime, nazwa_pliku: nazwa, rozmiar: bajty.length,
-      wazny_do: /^\d{4}-\d\d-\d\d$/.test(p.wazny_do || '') ? p.wazny_do : '', sos: Number(p.sos) ? 1 : 0, notatka: String(p.notatka || '').slice(0, 500),
+      wazny_do: /^\d{4}-\d\d-\d\d$/.test(p.wazny_do || '') ? p.wazny_do : '', sos: Number(p.sos) ? 1 : 0, notatka: String(p.notatka || '').slice(0, NOTATKA_MAX),
       od: ja.id, czas: teraz_() });
     const nowy = znajdz_('Dokumenty', id), wp = wizytaPola_(p, {});
+    if (nowy && p.sprawa) { const sp = znajdz_('Sprawy', p.sprawa); if (sp && widziDok_(ja, sp)) zmien_('Dokumenty', nowy, { sprawa: String(sp.id) }); }   // plik dodany prosto do sprawy
     if (nowy && Object.keys(wp).length) { zmien_('Dokumenty', nowy, wp); wizytaSync_(nowy, ja); }
     return stan_(ja);
   },
@@ -570,7 +574,7 @@ const API = {
     if (p.widocznosc !== undefined) pola.widocznosc = widocznosc_(p.widocznosc, kategoria_(pola.kategoria || o.kategoria));
     if (p.wazny_do !== undefined) pola.wazny_do = /^\d{4}-\d\d-\d\d$/.test(p.wazny_do) ? p.wazny_do : '';
     if (p.sos !== undefined) pola.sos = Number(p.sos) ? 1 : 0;
-    if (p.notatka !== undefined) pola.notatka = String(p.notatka).slice(0, 500);
+    if (p.notatka !== undefined) pola.notatka = String(p.notatka).slice(0, NOTATKA_MAX);
     if (pola.kategoria && pola.kategoria !== o.kategoria) { try { DriveApp.getFileById(o.plik).moveTo(folderKat_(pola.kategoria)); } catch (e) {} }
     Object.assign(pola, wizytaPola_(p, o));
     const bylaWizyta = tekstDaty_(o.wizyta);
@@ -584,6 +588,65 @@ const API = {
     try { DriveApp.getFileById(o.plik).setTrashed(true); } catch (e) {}   // kosz Drive: 30 dni na odzyskanie
     const ev = znajdz_('Wydarzenia', 'wiz_' + o.id); if (ev) ark_('Wydarzenia').deleteRow(ev._w);
     ark_('Dokumenty').deleteRow(o._w);
+    return stan_(ja);
+  },
+  // --- sprawy (wydarzenia): jedna wizyta/operacja = jedna data, jedna notatka, wiele dokumentów
+  // zapis (POST, notatka bywa długa): nowa (id z aplikacji) albo zmiana istniejącej; p.dok — lista id dokumentów do podpięcia
+  sprawaZapisz: (ja, p) => {
+    let o = p.id ? znajdz_('Sprawy', p.id) : null;
+    if (o && !widziDok_(ja, o)) throw new Error('Событие не найдено');
+    if (!o) {
+      const tytul = String(p.tytul || '').trim().slice(0, 150);
+      if (!tytul) throw new Error('Дай событию название');
+      const kat = kategoria_(p.kategoria);
+      const id = idKlienta_(p.id, 'Sprawy');
+      dodaj_('Sprawy', { id: id, tytul: tytul, kategoria: kat[0], wlasciciel: wlasciciel_(p.wlasciciel, ja), widocznosc: widocznosc_(p.widocznosc, kat),
+        notatka: String(p.notatka || '').slice(0, NOTATKA_MAX), od: ja.id, czas: teraz_() });
+      o = znajdz_('Sprawy', id);
+      const wp = wizytaPola_(p, {}); if (Object.keys(wp).length) zmien_('Sprawy', o, wp);
+      wizytaSync_(o, ja, '', 'Sprawy');
+    } else {
+      const pola = {};
+      if (p.tytul !== undefined) pola.tytul = String(p.tytul).trim().slice(0, 150) || o.tytul;
+      if (p.kategoria !== undefined) pola.kategoria = kategoria_(p.kategoria)[0];
+      if (p.wlasciciel !== undefined) pola.wlasciciel = wlasciciel_(p.wlasciciel, ja);
+      if (p.widocznosc !== undefined) pola.widocznosc = widocznosc_(p.widocznosc, kategoria_(pola.kategoria || o.kategoria));
+      if (p.notatka !== undefined) pola.notatka = String(p.notatka).slice(0, NOTATKA_MAX);
+      Object.assign(pola, wizytaPola_(p, o));
+      const byla = tekstDaty_(o.wizyta);
+      if (Object.keys(pola).length) zmien_('Sprawy', o, pola);
+      if (['wizyta', 'tytul', 'do_kogo', 'adres', 'wlasciciel'].some(k => pola[k] !== undefined)) wizytaSync_(o, ja, byla, 'Sprawy');
+    }
+    podepnijDok_(ja, o, listaId_(p.dok));
+    return stan_(ja);
+  },
+  // zwykły dokument → nowa sprawa: dane wizyty i notatka przechodzą do sprawy, dokument zostaje podpięty (p.id — dokument, p.sprawa — id nowej sprawy z aplikacji)
+  sprawaZDok: (ja, p) => {
+    const d = znajdz_('Dokumenty', p.id); if (!d || !widziDok_(ja, d)) throw new Error('Документ не найден');
+    if (d.sprawa && znajdz_('Sprawy', d.sprawa)) return stan_(ja);
+    const id = idKlienta_(p.sprawa, 'Sprawy');
+    if (znajdz_('Sprawy', id)) return stan_(ja);
+    dodaj_('Sprawy', { id: id, tytul: d.tytul, kategoria: d.kategoria, wlasciciel: d.wlasciciel, widocznosc: d.widocznosc, status: d.status, do_kogo: d.do_kogo,
+      adres: d.adres, telefon: d.telefon, wizyta: tekstDaty_(d.wizyta).slice(0, 16), notatka: d.notatka, od: ja.id, czas: teraz_() });
+    const o = znajdz_('Sprawy', id);
+    wizytaSync_(o, ja, '', 'Sprawy');
+    podepnijDok_(ja, o, [d.id]);
+    return stan_(ja);
+  },
+  // dokumenty do sprawy (lista id) — p.sprawa; p.odepnij=1 — odpina (p.dok = lista)
+  sprawaDok: (ja, p) => {
+    const o = znajdz_('Sprawy', p.sprawa); if (!o || !widziDok_(ja, o)) throw new Error('Событие не найдено');
+    if (Number(p.odepnij)) listaId_(p.dok).forEach(i => { const d = znajdz_('Dokumenty', i); if (d && String(d.sprawa) === String(o.id)) zmien_('Dokumenty', d, { sprawa: '' }); });
+    else podepnijDok_(ja, o, listaId_(p.dok));
+    return stan_(ja);
+  },
+  // usuwa sprawę (z jej przypomnieniem); dokumenty zostają — tylko odpięte
+  sprawaUsun: (ja, p) => {
+    const o = znajdz_('Sprawy', p.id); if (!o) return stan_(ja);
+    if (!widziDok_(ja, o) || (ja.rola !== 'rodzic' && o.od !== ja.id)) throw new Error('Удалить может тот, кто добавил, или родитель');
+    wiersze_('Dokumenty').filter(d => String(d.sprawa) === String(o.id)).forEach(d => zmien_('Dokumenty', d, { sprawa: '' }));
+    const ev = znajdz_('Wydarzenia', 'spr_' + o.id); if (ev) ark_('Wydarzenia').deleteRow(ev._w);
+    ark_('Sprawy').deleteRow(o._w);
     return stan_(ja);
   },
   dokPobierz: (ja, p) => {
@@ -777,10 +840,11 @@ function wizytaPola_(p, o) {
   return pola;
 }
 // wizyta ⇄ wydarzenie w kalendarzu rodziny (id wiz_<dokument>): tworzy, przesuwa albo usuwa; przypomnienie 2 godziny przed, dzień wcześniej wchodzi do wieczornej wiadomości
-function wizytaSync_(d, ja, bylaWizyta) {
-  const eid = 'wiz_' + d.id, ev = znajdz_('Wydarzenia', eid), w = tekstDaty_(d.wizyta).slice(0, 16);
+function wizytaSync_(d, ja, bylaWizyta, arkusz) {
+  arkusz = arkusz || 'Dokumenty';
+  const eid = (arkusz === 'Sprawy' ? 'spr_' : 'wiz_') + d.id, ev = znajdz_('Wydarzenia', eid), w = tekstDaty_(d.wizyta).slice(0, 16);
   if (!RE_WIZYTA.test(w)) {
-    if (ev) { ark_('Wydarzenia').deleteRow(ev._w); try { zmien_('Dokumenty', d, { wydarzenie: '' }); } catch (e) {} }
+    if (ev) { ark_('Wydarzenia').deleteRow(ev._w); try { zmien_(arkusz, d, { wydarzenie: '' }); } catch (e) {} }
     return;
   }
   const kto = (d.wlasciciel === 'rodzina' ? rodzice_() : [d.wlasciciel]).concat([ja.id]).filter((x, i, a) => x && a.indexOf(x) === i);
@@ -790,19 +854,39 @@ function wizytaSync_(d, ja, bylaWizyta) {
     zmien_('Wydarzenia', ev, { tytul: tytul, start: w, kto: kto.join(','), miejsce: miejsce, przyp: 120, przyp_wyslane: zmienione ? '' : ev.przyp_wyslane });
   } else {
     dodaj_('Wydarzenia', { id: eid, tytul: tytul, start: w, kto: kto.join(','), miejsce: miejsce, przyp: 120, przyp_wyslane: '', autor: ja.id, czas: teraz_() });
-    try { zmien_('Dokumenty', d, { wydarzenie: eid }); } catch (e) {}
+    try { zmien_(arkusz, d, { wydarzenie: eid }); } catch (e) {}
   }
   if (w !== String(bylaWizyta || '').slice(0, 16)) {
     const komu = kto.filter(x => x !== ja.id);
     if (komu.length) powiadom_(komu, '📅 ' + ja.imie + ' записал(а): ' + tytul + ', ' + ladnaData_(w), false);
   }
 }
+// lista id z zapytania (tablica z POST albo tekst „a,b,c” z GET)
+function listaId_(v) { return (Array.isArray(v) ? v : String(v || '').split(',')).map(x => String(x).trim()).filter((x, i, a) => x && a.indexOf(x) === i); }
+// podpina dokumenty do sprawy: dane wizyty dokumentu (jeśli sprawa ich nie ma) przechodzą do sprawy, własna wizyta i przypomnienie dokumentu znikają — termin żyje tylko w sprawie
+function podepnijDok_(ja, sprawa, ids) {
+  ids.forEach(i => {
+    const d = znajdz_('Dokumenty', i); if (!d || !widziDok_(ja, d) || String(d.sprawa) === String(sprawa.id)) return;
+    const przejmij = {};
+    ['status', 'do_kogo', 'adres', 'telefon'].forEach(k => { if (!String(sprawa[k] || '') && String(d[k] || '')) przejmij[k] = d[k]; });
+    if (!tekstDaty_(sprawa.wizyta) && tekstDaty_(d.wizyta)) przejmij.wizyta = tekstDaty_(d.wizyta).slice(0, 16);
+    if (Object.keys(przejmij).length) { const byla = tekstDaty_(sprawa.wizyta); zmien_('Sprawy', sprawa, przejmij); wizytaSync_(sprawa, ja, byla, 'Sprawy'); }
+    const ev = znajdz_('Wydarzenia', 'wiz_' + d.id); if (ev) ark_('Wydarzenia').deleteRow(ev._w);
+    zmien_('Dokumenty', d, { sprawa: String(sprawa.id), status: '', do_kogo: '', adres: '', telefon: '', wizyta: '', wydarzenie: '' });
+  });
+}
+function sprawyDla_(ja) {
+  const role = {}; wiersze_('Ludzie').forEach(o => role[o.id] = o.rola);
+  return wiersze_('Sprawy').filter(d => widziDok_(ja, d, role)).map(d => ({ id: String(d.id), tytul: d.tytul, kategoria: d.kategoria, wlasciciel: d.wlasciciel, widocznosc: d.widocznosc,
+    status: String(d.status || ''), do_kogo: String(d.do_kogo || ''), adres: String(d.adres || ''), telefon: String(d.telefon || ''), wizyta: tekstDaty_(d.wizyta).slice(0, 16),
+    notatka: String(d.notatka || ''), od: d.od, czas: tekstDaty_(d.czas) })).sort((a, b) => a.czas < b.czas ? 1 : -1);
+}
 function dokumentyDla_(ja) {
   const role = {}; wiersze_('Ludzie').forEach(o => role[o.id] = o.rola);
   return wiersze_('Dokumenty').filter(d => widziDok_(ja, d, role)).map(d => ({ id: String(d.id), tytul: d.tytul, kategoria: d.kategoria, wlasciciel: d.wlasciciel,
     auto: d.auto, widocznosc: d.widocznosc, mime: d.mime, nazwa_pliku: d.nazwa_pliku, rozmiar: Number(d.rozmiar) || 0, wazny_do: tekstDaty_(d.wazny_do).slice(0, 10),
     sos: Number(d.sos) ? 1 : 0, notatka: d.notatka, od: d.od, czas: tekstDaty_(d.czas),
-    status: String(d.status || ''), do_kogo: String(d.do_kogo || ''), adres: String(d.adres || ''), telefon: String(d.telefon || ''), wizyta: tekstDaty_(d.wizyta).slice(0, 16) })).sort((a, b) => a.czas < b.czas ? 1 : -1);
+    status: String(d.status || ''), do_kogo: String(d.do_kogo || ''), adres: String(d.adres || ''), telefon: String(d.telefon || ''), wizyta: tekstDaty_(d.wizyta).slice(0, 16), sprawa: String(d.sprawa || '') })).sort((a, b) => a.czas < b.czas ? 1 : -1);
 }
 
 
@@ -926,7 +1010,7 @@ function stan_(ja) {
       cisza_od: String(ja.cisza_od || '22:00'), cisza_do: String(ja.cisza_do || '07:00') },
     telefony: ludzieAll.filter(o => o.telefon).map(o => ({ id: o.id, imie: o.imie, telefon: String(o.telefon) })),
     adresDomu: ust_('adres_domu'),
-    dokumenty: dokumentyDla_(ja), kategorie: KATEGORIE.map(k => [k[0], k[1], k[3]]), auta: auta,
+    dokumenty: dokumentyDla_(ja), sprawy: sprawyDla_(ja), kategorie: KATEGORIE.map(k => [k[0], k[1], k[3]]), auta: auta,
     ustRodziny: czyAdmin_(ja) ? { widza: widzaMapa_(), kto_jedzie: ust_('kto_jedzie'), kuchnia_dla: ust_('kuchnia_dla'), kuchnia_tekst: ust_('kuchnia_tekst'),
       podpowiedz_dla: ust_('podpowiedz_dla'), adres_domu: ust_('adres_domu'), nazwa_rodziny: ust_('nazwa_rodziny') } : null,
     dzis: dzien_(), teraz: teraz_()
@@ -1098,7 +1182,9 @@ function podsumowanie_(kiedy) {
       if (kon.length) linie.push('Документы: ' + kon.join('; '));
       if (poniedzialek) {
         const czek = wiersze_('Dokumenty').filter(d => d.status === 'czeka' && (d.wlasciciel === c.id || (c.rola === 'rodzic' && widziDok_(c, d, roleMap))));
-        if (czek.length) linie.push('Ждут записи: ' + czek.map(d => d.tytul + (tekstDaty_(d.wazny_do).slice(0, 10) ? ' (до ' + ladnaData_(tekstDaty_(d.wazny_do).slice(0, 10)) + ')' : '')).slice(0, 5).join('; '));
+        const czekS = wiersze_('Sprawy').filter(d => d.status === 'czeka' && (d.wlasciciel === c.id || (c.rola === 'rodzic' && widziDok_(c, d, roleMap))));
+        const czekWsz = czek.map(d => d.tytul + (tekstDaty_(d.wazny_do).slice(0, 10) ? ' (до ' + ladnaData_(tekstDaty_(d.wazny_do).slice(0, 10)) + ')' : '')).concat(czekS.map(d => d.tytul));
+        if (czekWsz.length) linie.push('Ждут записи: ' + czekWsz.slice(0, 5).join('; '));
       }
     } else {
       const zakres = niedziela ? 7 : 1;
