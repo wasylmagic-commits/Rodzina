@@ -1,4 +1,5 @@
-/* dokumenty.js — Rodzina 0.9.1 (1.12.2026)
+/* dokumenty.js — Rodzina 0.9.2 (1.12.2026)
+ * 0.9.2: podgląd PDF w oknie dokumentu (pdf.js z vendor/, strony jako obrazy), kopia ostatnich otwartych plików w telefonie (IndexedDB, klucze pod_*, do 20 sztuk) — drugi raz otwiera się od razu i bez internetu.
  * 0.9.1: „Слить с другим событием…” (документы и заметка переезжают, лишнее событие удаляется), короткая кнопка „К событию” в карточке документа.
  * 0.9: «События» (serwer ≥ 0.10.0): jedno wydarzenie (operacja, kuracja, wizyta) = jedna data, status, adres, telefon, długa notatka (do 40 tys. znaków) i dowolnie wiele podpiętych dokumentów; dokument można zrobić wydarzeniem albo podpiąć do istniejącego; pliki można dodać prosto do wydarzenia (kilka naraz).
  * 0.8: wizyty — status (ждёт записи / записан / был), к кому и куда, adres, telefon, data i godzina wizyty → wydarzenie z przypomnieniem (serwer ≥ 0.9.0); karty „Ближайшие визиты” i „Ждут записи”.
@@ -99,13 +100,52 @@
   window.dokSzukaj = v => { SZUKAJ = v; clearTimeout(ST); ST = setTimeout(() => { render(); const e = document.querySelector('main input[type=search]'); if (e) { e.focus(); e.setSelectionRange(v.length, v.length); } }, 250); };
 
   /* ---------- plik dokumentu: kopia w telefonie albo z serwera ---------- */
+  // kopia podręczna ostatnich otwartych plików (pod_<id>, do 20): drugi raz bez pobierania z serwera
+  const POD_MAX = 20;
+  async function podZapisz(id, p) {
+    try {
+      let idx = []; try { idx = JSON.parse(LS.get('podIdx') || '[]'); } catch (e) {}
+      idx = idx.filter(x => x !== id); idx.push(id);
+      await Schowek.put('pod_' + id, p);
+      while (idx.length > POD_MAX) { const stary = idx.shift(); await Schowek.del('pod_' + stary); }
+      LS.set('podIdx', JSON.stringify(idx));
+    } catch (e) {}
+  }
   window.dokPlik = async function (id, wymus) {
     const d = (D.dokumenty || []).find(x => x.id === id);
-    let p = wymus ? null : await Schowek.get('dok_' + id);
+    let p = wymus ? null : (await Schowek.get('dok_' + id)) || (await Schowek.get('pod_' + id));
     if (p) return p;
     p = await api('dokPobierz', { id: id });
-    if (d && d.sos) Schowek.put('dok_' + id, p);
+    if (d && d.sos) Schowek.put('dok_' + id, p); else podZapisz(id, p);
     return p;
+  };
+  // pdf.js ładowany dopiero przy pierwszym PDF (vendor/, ~1,4 MB, potem z cache przeglądarki)
+  let PDFJS = null;
+  function wczytajPdfJs() {
+    if (window.pdfjsLib) return Promise.resolve(window.pdfjsLib);
+    if (PDFJS) return PDFJS;
+    PDFJS = new Promise((ok, no) => {
+      const sc = document.createElement('script'); sc.src = new URL('vendor/pdf.min.js', document.baseURI).href;
+      sc.onload = () => { window.pdfjsLib.GlobalWorkerOptions.workerSrc = new URL('vendor/pdf.worker.min.js', document.baseURI).href; ok(window.pdfjsLib); };
+      sc.onerror = () => { PDFJS = null; no(new Error('не загрузился просмотрщик PDF')); };
+      document.head.appendChild(sc);
+    });
+    return PDFJS;
+  }
+  // PDF → kolejne strony jako obrazy w el (do 30 stron); zwraca liczbę stron
+  window.dokPdfPodglad = async function (b64, el) {
+    const lib = await wczytajPdfJs();
+    const bin = atob(b64), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+    const pdf = await lib.getDocument({ data: u }).promise, n = Math.min(pdf.numPages, 30);
+    el.innerHTML = '';
+    for (let i = 1; i <= n; i++) {
+      const pg = await pdf.getPage(i), v0 = pg.getViewport({ scale: 1 }), szer = Math.max(280, el.clientWidth || 340), sk = szer / v0.width * Math.min(2, window.devicePixelRatio || 1);
+      const v = pg.getViewport({ scale: sk }), c = document.createElement('canvas'); c.width = Math.floor(v.width); c.height = Math.floor(v.height);
+      c.style.cssText = 'width:100%;height:auto;display:block;margin:0 0 8px;border-radius:8px;background:#fff';
+      el.appendChild(c); await pg.render({ canvasContext: c.getContext('2d'), viewport: v }).promise;
+    }
+    if (pdf.numPages > n) el.insertAdjacentHTML('beforeend', '<div class="mute" style="text-align:center">Показано ' + n + ' из ' + pdf.numPages + ' страниц — остальные в «Открыть»</div>');
+    return pdf.numPages;
   };
   // kopie SOS: dociąga brakujące, usuwa zbędne (raz na otwarcie aplikacji)
   window.dokSosSync = async function () {
@@ -121,10 +161,12 @@
     const d = (D.dokumenty || []).find(x => x.id === id); if (!d) return;
     const meta = [nazwaKat(d.kategoria), czyje(d.wlasciciel), nazwaAuta(d.auto), d.wazny_do ? 'действует до ' + dataPl(d.wazny_do) : '', d.rozmiar ? Math.max(1, Math.round(d.rozmiar / 1024)) + ' КБ' : ''].filter(Boolean);
     ark('<h4>' + esc(d.tytul) + '</h4><div class="mute" style="margin-bottom:10px">' + esc(meta.join(' · ')) + '</div>' + (d.notatka ? '<div style="margin-bottom:10px;white-space:pre-line">' + esc(d.notatka) + '</div>' : '') + blokWizyty(d) +
-      '<div id="dokPodg" class="podg"><div class="empty mala">' + (/pdf/.test(d.mime) ? I('note') + '<br>PDF' : 'Загружаю…') + '</div></div>' +
+      '<div id="dokPodg" class="podg" style="max-height:56vh;overflow:auto"><div class="empty mala">' + (/pdf/.test(d.mime) ? I('note') + '<br>Загружаю PDF…' : 'Загружаю…') + '</div></div>' +
       '<div class="dwa" style="margin-top:12px"><button class="btn" onclick="dokOtworz(\'' + jsq(id) + '\')">' + I('download', 1) + ' Открыть</button><button class="btn2" onclick="dokUdostepnij(\'' + jsq(id) + '\')">' + I('share', 1) + 'Поделиться</button></div>' +
       '<div class="dwa" style="margin-top:10px"><button class="btn2" onclick="dokEdytuj(\'' + jsq(id) + '\')">' + I('pen', 1) + 'Изменить</button><button class="btn2" onclick="dokUsunPytaj(\'' + jsq(id) + '\')">' + I('trash', 1) + 'Удалить</button></div>' + blokSprawyDok(d) +
       '<div class="ab"><button class="btn2" onclick="arkZamknij()">Закрыть</button></div>');
+    if (/pdf/.test(d.mime)) dokPlik(id).then(p => { const e = document.getElementById('dokPodg'); if (e) return dokPdfPodglad(p.b64, e); })
+      .catch(e => { const x = document.getElementById('dokPodg'); if (x) x.innerHTML = '<div class="empty mala">' + I('note') + '<br>Не получилось показать: ' + esc(e.message) + '<br>Нажми «Открыть»</div>'; });
     if (/^image/.test(d.mime)) dokPlik(id).then(p => { const e = document.getElementById('dokPodg'); if (e) e.innerHTML = '<img src="data:' + p.mime + ';base64,' + p.b64 + '" alt="">'; })
       .catch(e => { const x = document.getElementById('dokPodg'); if (x) x.innerHTML = '<div class="empty mala">' + esc(e.message) + '</div>'; });
   };
@@ -134,7 +176,7 @@
     const sp = d.sprawa ? sprawa(d.sprawa) : null;
     if (sp) return '<div class="dwa" style="margin-top:10px"><button class="btn2" onclick="sprPokaz(\'' + jsq(sp.id) + '\')">' + I('cal', 1) + 'К событию</button>' +
       '<button class="btn2" onclick="sprOdepnij(\'' + jsq(sp.id) + '\',\'' + jsq(d.id) + '\')">Открепить</button></div>';
-    return '<div class="dwa" style="margin-top:10px"><button class="btn2" onclick="sprZDok(\'' + jsq(d.id) + '\')">' + I('cal', 1) + 'Сделать событием</button>' +
+    return '<div class="dwa" style="margin-top:10px"><button class="btn2' + (sprawy().length ? '' : ' szer') + '" onclick="sprZDok(\'' + jsq(d.id) + '\')">' + I('cal', 1) + 'Сделать событием</button>' +
       (sprawy().length ? '<button class="btn2" onclick="sprWybierz(\'' + jsq(d.id) + '\')">В событие…</button>' : '') + '</div>';
   }
   function blokWizyty(d, tryb) {
@@ -161,7 +203,7 @@
     ark('<h4>Удалить «' + esc(d.tytul) + '»?</h4><div class="mute" style="margin-bottom:14px">Файл уйдёт в корзину Google Drive — 30 дней его ещё можно достать.</div>' +
       '<div class="ab"><button class="btn czerw" onclick="dokUsun(\'' + jsq(id) + '\')">' + I('trash', 1) + ' Удалить</button><button class="btn2" onclick="dokPokaz(\'' + jsq(id) + '\')">Назад</button></div>');
   };
-  window.dokUsun = id => { arkZamknij(); Schowek.del('dok_' + id); zmiana('dokUsun', { id: id }, d => d.dokumenty = d.dokumenty.filter(x => x.id !== id), 'Удалено'); };
+  window.dokUsun = id => { arkZamknij(); Schowek.del('dok_' + id); Schowek.del('pod_' + id); zmiana('dokUsun', { id: id }, d => d.dokumenty = d.dokumenty.filter(x => x.id !== id), 'Удалено'); };
 
   /* ---------- formularz opisu (nowy i zmiana) ---------- */
   function formOpis(o, tytulArk, przycisk) {
