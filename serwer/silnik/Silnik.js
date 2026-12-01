@@ -1,5 +1,6 @@
 /* =====================================================================
  * RODZINA — SILNIK aplikacji rodzinnej — v0.9.0, 23.11.2026
+ * 0.10.1: kalendarz widzi rok do przodu i 5 tygodni wstecz (siatka miesiąca w aplikacji); wydarzenia-wizyty (spr_/wiz_) widzi tylko ten, kogo dotyczą, i rodzice dziecka.
  * 0.10.0: „sprawy” (wydarzenia): jedna sprawa = wizyta/operacja/zdarzenie z JEDNĄ datą, statusem, adresem, telefonem i długą notatką (do ~40 tys. znaków) oraz dowolną liczbą podpiętych dokumentów (kolumna Dokumenty.sprawa); jedno przypomnienie (wydarzenie spr_<id>); długa notatka także przy zwykłym dokumencie.
  * 0.9.0: dokumenty z wizytą: pola status (czeka/umowione/zrobione), do_kogo, adres, telefon, wizyta (data i godzina), wydarzenie; wizyta tworzy wydarzenie z przypomnieniem na 2 godziny przed (wizytaSync_), skierowania „czeka na zapis” w poniedziałkowej porannej wiadomości; Claude wyciąga z dokumentu lekarza/usługę, adres, telefon i datę wizyty, jeśli jest wydrukowana.
  * 0.8.2: „Еду домой” — dla każdego, kto naciska, osobna lista osób, które to widzą (klucz widza_<id>); domyślnie pozostali rodzice.
@@ -27,7 +28,7 @@
  * ===================================================================== */
 
 const TZ = 'Europe/Warsaw';
-const WERSJA = '0.10.0';
+const WERSJA = '0.10.1';
 const SCHEMAT = '11';
 
 const ARKUSZE = {
@@ -973,8 +974,12 @@ function zapamietajDzial_(nazwa, dzial) {   // ręczna poprawka działu = nauka 
 // ---------------------------------------------------------------- stan dla aplikacji
 function stan_(ja) {
   const ludzie = wiersze_('Ludzie').map(o => ({ id: o.id, imie: o.imie, rola: o.rola }));
-  const od = dzien_(), doD = dzien_(plusDni_(45));
-  const wyd = wiersze_('Wydarzenia').map(o => ({ id: o.id, tytul: o.tytul, start: tekstDaty_(o.start), kto: String(o.kto || 'wszyscy'),
+  const od = dzien_(plusDni_(-35)), doD = dzien_(plusDni_(400));   // 0.10.1: siatka miesiąca w aplikacji — 5 tygodni wstecz, ponad rok do przodu
+  const roleLudzi = {}; wiersze_('Ludzie').forEach(o => roleLudzi[o.id] = o.rola);
+  // wizyty i operacje (spr_/wiz_) niosą dane medyczne: widzi je ten, kogo dotyczą, autor i rodzice dziecka, którego dotyczą
+  const widziWyd = o => { if (!/^(spr|wiz)_/.test(String(o.id))) return true; const k = String(o.kto || 'wszyscy'); if (k === 'wszyscy' || o.autor === ja.id) return true; const l = k.split(',');
+    return l.indexOf(ja.id) >= 0 || (ja.rola === 'rodzic' && l.some(x => roleLudzi[x] === 'dziecko')); };
+  const wyd = wiersze_('Wydarzenia').filter(widziWyd).map(o => ({ id: o.id, tytul: o.tytul, start: tekstDaty_(o.start), kto: String(o.kto || 'wszyscy'),
     miejsce: o.miejsce, przyp: o.przyp, autor: o.autor }))
     .filter(o => o.start.slice(0, 10) >= od && o.start.slice(0, 10) <= doD)
     .sort((a, b) => a.start < b.start ? -1 : 1);

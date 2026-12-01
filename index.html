@@ -359,6 +359,12 @@
   .card.zr .t{opacity:.6}
   .card.pilna{box-shadow:inset 0 0 0 2px var(--acc),var(--sh)}
   .godz{font-weight:700;min-width:50px;font-variant-numeric:tabular-nums}
+  .kalg{display:flex;align-items:center;justify-content:space-between;margin:6px 0 10px}.kalm{font-size:19px;font-weight:700}
+  .kals{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;text-align:center}.kals>span{font-size:12px;font-weight:600;color:var(--mute);padding:2px 0}.kalsiatka{margin-bottom:12px}
+  .kd{border:0;background:var(--fill);color:var(--ink);border-radius:14px;min-height:46px;padding:5px 0 4px;display:flex;flex-direction:column;align-items:center;justify-content:space-between;font:inherit}
+  .kd b{font-size:15px;font-weight:600}.kd.dzis b{color:var(--acc)}.kd.dzis{box-shadow:inset 0 0 0 1.5px var(--acc)}.kd.wyb{background:var(--acc);color:#fff}.kd.wyb b{color:#fff}
+  .kk{display:flex;gap:3px;height:6px;align-items:center}.kk u{width:5px;height:5px;border-radius:50%;background:var(--acc);display:block}.kd.wyb .kk u{background:#fff}
+  .kalakc{display:flex;gap:8px;margin-bottom:2px}.kalakc .btn2{white-space:nowrap}.kalakc .szer{flex:1}
   .dzien{font-size:14px;font-weight:700;color:var(--acc);margin:16px 4px 8px;text-transform:uppercase;letter-spacing:.2px}
   .empty.mala{padding:12px 0}
   .pw.nowe .t{font-weight:700}
@@ -467,7 +473,7 @@
  * Przesuwanie palcem tylko między dolnymi zakładkami (jak w Serwis myjni, można wyłączyć w Настройки); na pozycjach list nigdy – kółka „сделано”, przyciski i menu „⋯”.
  * Zmiana widoczna od razu (optymistycznie), serwer dogania w tle; odświeżenie przy otwarciu, powrocie i przyciskiem.
  */
-const WERSJA_APLIKACJI = '0.9.4';
+const WERSJA_APLIKACJI = '0.10.0';
 let SZ = null;   // stan szybkiego dodawania na „Сегодня”: {tekst, stan: 'laduje'|'blad', blad}
 const LS = { get: k => { try { return localStorage.getItem('rodzina.' + k) || ''; } catch (e) { return ''; } }, set: (k, v) => { try { localStorage.setItem('rodzina.' + k, v); } catch (e) {} } };
 (function () {
@@ -497,6 +503,7 @@ const IC = {
   user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
   more: '<circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
+  chev: '<path d="M9 5l7 7-7 7"/>',
   x: '<path d="M6 6l12 12M18 6 6 18"/>',
   trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/>',
   bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 20a2 2 0 0 0 4 0"/>',
@@ -764,19 +771,43 @@ function jade() {
 function wierszWyd(w, zData) {
   return '<div class="row"><div class="godz">' + esc(w.start.slice(11, 16)) + '</div><div class="g"><div class="t">' + esc(w.tytul) + '</div><div class="mute">' +
     (zData ? esc(dzienTekst(w.start)) + ' · ' : '') + esc(ktoTekst(w.kto)) + (w.miejsce ? ' · ' + esc(w.miejsce) : '') + (Number(w.przyp) ? ' · ' + I('clock', 1) : '') + '</div></div>' +
-    '<button class="ib mal" onclick="menuWyd(\'' + jsq(w.id) + '\')" aria-label="Ещё">' + I('more', 1) + '</button></div>';
+    '<button class="ib mal" onclick="' + (/^(spr|wiz)_/.test(w.id) ? 'wizWyd' : 'menuWyd') + '(\'' + jsq(w.id) + '\')" aria-label="Ещё">' + I(/^(spr|wiz)_/.test(w.id) ? 'chev' : 'more', 1) + '</button></div>';
 }
+// wizyta w kalendarzu → otwiera swoje wydarzenie (spr_) albo dokument (wiz_)
+function wizWyd(id) { if (/^spr_/.test(id) && window.sprPokaz) sprPokaz(id.slice(4)); else if (window.dokPokaz) dokPokaz(id.slice(4)); }
+/* ---------- kalendarz: siatka miesiąca, kropki przy dniach z wydarzeniami, pod spodem wydarzenia wybranego dnia ---------- */
+let KAL = null;
+const MIES_N = ['Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь', 'Июль', 'Август', 'Сентябрь', 'Октябрь', 'Ноябрь', 'Декабрь'];
+const DNI_K = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
 function wKal() {
-  let h = '<button class="btn szer" onclick="formWyd()">' + I('plus', 1) + ' Событие</button>';
-  if (!D.wydarzenia.length) return h + '<div class="card"><div class="empty">В календаре пусто. Добавь первое событие.</div></div>';
-  let dz = '';
-  D.wydarzenia.forEach(w => {
-    const d = w.start.slice(0, 10);
-    if (d !== dz) { if (dz) h += '</div>'; dz = d; h += '<div class="dzien">' + esc(dzienTekst(d)) + '</div><div class="card">'; }
-    h += wierszWyd(w);
-  });
-  return h + '</div>';
+  const dz = dzis(); if (!KAL) KAL = { d: dz, m: dz.slice(0, 7) };
+  const Y = Number(KAL.m.slice(0, 4)), M = Number(KAL.m.slice(5, 7));
+  const przes = (Y * 12 + M - 1) - (Number(dz.slice(0, 4)) * 12 + Number(dz.slice(5, 7)) - 1);
+  const mapa = {}; D.wydarzenia.forEach(w => { const d = w.start.slice(0, 10); (mapa[d] = mapa[d] || []).push(w); });
+  const poczatek = (new Date(Y, M - 1, 1).getDay() + 6) % 7, ile = new Date(Y, M, 0).getDate();
+  let h = '<div class="kalg"><button class="ib" onclick="kalMies(-1)" aria-label="Назад">' + I('chev', 1).replace('<svg', '<svg style="transform:rotate(180deg)"') + '</button>' +
+    '<div class="kalm">' + MIES_N[M - 1] + ' ' + Y + '</div><button class="ib" onclick="kalMies(1)" aria-label="Вперёд">' + I('chev', 1) + '</button></div>' +
+    '<div class="kals">' + DNI_K.map(x => '<span>' + x + '</span>').join('') + '</div><div class="kals kalsiatka">';
+  for (let i = 0; i < poczatek; i++) h += '<span></span>';
+  for (let d = 1; d <= ile; d++) {
+    const iso = Y + '-' + String(M).padStart(2, '0') + '-' + String(d).padStart(2, '0'), n = (mapa[iso] || []).length;
+    h += '<button type="button" class="kd' + (iso === dz ? ' dzis' : '') + (iso === KAL.d ? ' wyb' : '') + '" onclick="kalDzien(\'' + iso + '\')"><b>' + d + '</b><i class="kk">' + (n ? '<u></u>'.repeat(Math.min(n, 3)) : '') + '</i></button>';
+  }
+  h += '</div>';
+  const wd = mapa[KAL.d] || [];
+  h += '<div class="kalakc"><button class="btn szer" onclick="formWyd({start:\'' + KAL.d + '\'})">' + I('plus', 1) + ' Событие</button>' +
+    (przes !== 0 || KAL.d !== dz ? '<button class="btn2" onclick="kalDzis()">Сегодня</button>' : '') + '</div>';
+  h += '<div class="dzien">' + esc(dzienTekst(KAL.d)) + '</div>';
+  if (wd.length) h += '<div class="card">' + wd.map(w => wierszWyd(w)).join('') + '</div>';
+  else {
+    const dalej = D.wydarzenia.find(w => w.start.slice(0, 10) > KAL.d);
+    h += '<div class="card"><div class="empty mala">В этот день ничего нет' + (dalej ? '<br><button class="btn2" style="margin-top:10px" onclick="kalDzien(\'' + dalej.start.slice(0, 10) + '\',1)">Дальше: ' + esc(dzienTekst(dalej.start.slice(0, 10)).replace(/^[^·]*· /, '')) + ' — ' + esc(dalej.tytul.length > 30 ? dalej.tytul.slice(0, 29) + '…' : dalej.tytul) + '</button>' : '') + '</div></div>';
+  }
+  return h;
 }
+function kalMies(k) { const Y = Number(KAL.m.slice(0, 4)), M = Number(KAL.m.slice(5, 7)) - 1 + k, y = Y + Math.floor(M / 12), m = ((M % 12) + 12) % 12 + 1; KAL.m = y + '-' + String(m).padStart(2, '0'); render(); }
+function kalDzien(iso, skok) { KAL = { d: iso, m: iso.slice(0, 7) }; render(); }
+function kalDzis() { KAL = null; render(); }
 function menuWyd(id) {
   const w = D.wydarzenia.find(x => x.id === id); if (!w) return;
   ark('<h4>' + esc(w.tytul) + '</h4><div class="mute" style="margin-bottom:14px">' + esc(dzienTekst(w.start)) + ', ' + esc(w.start.slice(11, 16)) + '</div>' +
