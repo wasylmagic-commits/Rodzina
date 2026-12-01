@@ -353,6 +353,7 @@
   .wsuma{font-size:34px;font-weight:700;letter-spacing:.2px;line-height:1.1}
   .wcena{white-space:pre-line;font-size:15px;line-height:1.4;background:var(--fill);border-radius:14px;padding:10px 12px;margin:8px 0}
   .done .t{text-decoration:line-through;opacity:.5}
+  .row.done .godz{opacity:.45}
   .meta{display:flex;flex-wrap:wrap;align-items:center;gap:4px 0}
   .meta svg{width:13px;height:13px;margin-right:3px;vertical-align:-2px}
   .kropka{display:inline-block;width:3px;height:3px;border-radius:50%;background:var(--mute);margin:0 7px;opacity:.6}
@@ -473,7 +474,7 @@
  * Przesuwanie palcem tylko między dolnymi zakładkami (jak w Serwis myjni, można wyłączyć w Настройки); na pozycjach list nigdy – kółka „сделано”, przyciski i menu „⋯”.
  * Zmiana widoczna od razu (optymistycznie), serwer dogania w tle; odświeżenie przy otwarciu, powrocie i przyciskiem.
  */
-const WERSJA_APLIKACJI = '0.10.0';
+const WERSJA_APLIKACJI = '0.11.0';
 let SZ = null;   // stan szybkiego dodawania na „Сегодня”: {tekst, stan: 'laduje'|'blad', blad}
 const LS = { get: k => { try { return localStorage.getItem('rodzina.' + k) || ''; } catch (e) { return ''; } }, set: (k, v) => { try { localStorage.setItem('rodzina.' + k, v); } catch (e) {} } };
 (function () {
@@ -545,7 +546,7 @@ const jsq = s => esc(String(s == null ? '' : s).replace(/\\/g, '\\\\').replace(/
 const DNI = ['вс', 'пн', 'вт', 'ср', 'чт', 'пт', 'сб'], MIES = ['янв', 'фев', 'мар', 'апр', 'мая', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек'];
 const dt = s => new Date(String(s).slice(0, 10) + 'T12:00');
 const isoD = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
-const dzis = () => (D && D.dzis) || isoD(new Date());
+const dzis = () => { const l = isoD(new Date()); return D && D.dzis && D.dzis > l ? D.dzis : l; };   // 0.11.0: po północy nie wisi na wczorajszym dniu
 const plusDni = (iso, n) => { const d = dt(iso); d.setDate(d.getDate() + n); return isoD(d); };
 const roznica = iso => Math.round((dt(iso) - dt(dzis())) / 864e5);
 function dzienTekst(s) {
@@ -769,7 +770,8 @@ function jade() {
 
 /* ---------- Календарь ---------- */
 function wierszWyd(w, zData) {
-  return '<div class="row"><div class="godz">' + esc(w.start.slice(11, 16)) + '</div><div class="g"><div class="t">' + esc(w.tytul) + '</div><div class="mute">' +
+  return '<div class="row' + (w.status === 'zrobione' ? ' done' : '') + '"><div class="godz">' + esc(w.start.slice(11, 16)) + '</div><div class="g"><div class="t">' + esc(w.tytul) + '</div><div class="mute">' +
+    (w.status === 'zrobione' ? 'выполнено · ' : '') +
     (zData ? esc(dzienTekst(w.start)) + ' · ' : '') + esc(ktoTekst(w.kto)) + (w.miejsce ? ' · ' + esc(w.miejsce) : '') + (Number(w.przyp) ? ' · ' + I('clock', 1) : '') + '</div></div>' +
     '<button class="ib mal" onclick="' + (/^(spr|wiz)_/.test(w.id) ? 'wizWyd' : 'menuWyd') + '(\'' + jsq(w.id) + '\')" aria-label="Ещё">' + I(/^(spr|wiz)_/.test(w.id) ? 'chev' : 'more', 1) + '</button></div>';
 }
@@ -780,7 +782,7 @@ let KAL = null;
 const MIES_N = ['Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь', 'Июль', 'Август', 'Сентябрь', 'Октябрь', 'Ноябрь', 'Декабрь'];
 const DNI_K = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
 function wKal() {
-  const dz = dzis(); if (!KAL) KAL = { d: dz, m: dz.slice(0, 7) };
+  const dz = dzis(); if (KAL && KAL.dz0 !== dz) KAL = null; if (!KAL) KAL = { d: dz, m: dz.slice(0, 7), dz0: dz };
   const Y = Number(KAL.m.slice(0, 4)), M = Number(KAL.m.slice(5, 7));
   const przes = (Y * 12 + M - 1) - (Number(dz.slice(0, 4)) * 12 + Number(dz.slice(5, 7)) - 1);
   const mapa = {}; D.wydarzenia.forEach(w => { const d = w.start.slice(0, 10); (mapa[d] = mapa[d] || []).push(w); });
@@ -806,12 +808,34 @@ function wKal() {
   return h;
 }
 function kalMies(k) { const Y = Number(KAL.m.slice(0, 4)), M = Number(KAL.m.slice(5, 7)) - 1 + k, y = Y + Math.floor(M / 12), m = ((M % 12) + 12) % 12 + 1; KAL.m = y + '-' + String(m).padStart(2, '0'); render(); }
-function kalDzien(iso, skok) { KAL = { d: iso, m: iso.slice(0, 7) }; render(); }
+function kalDzien(iso, skok) { KAL = { d: iso, m: iso.slice(0, 7), dz0: dzis() }; render(); }
 function kalDzis() { KAL = null; render(); }
 function menuWyd(id) {
   const w = D.wydarzenia.find(x => x.id === id); if (!w) return;
-  ark('<h4>' + esc(w.tytul) + '</h4><div class="mute" style="margin-bottom:14px">' + esc(dzienTekst(w.start)) + ', ' + esc(w.start.slice(11, 16)) + '</div>' +
+  const nowy = w.status !== undefined, zr = w.status === 'zrobione';   // stary serwer statusu nie zna: wtedy tylko „Удалить”
+  ark('<h4>' + esc(w.tytul) + '</h4><div class="mute" style="margin-bottom:14px">' + esc(dzienTekst(w.start)) + ', ' + esc(w.start.slice(11, 16)) + (zr ? ' · выполнено' : '') + '</div>' +
+    (nowy ? '<div class="ab"><button class="btn" onclick="wydZrobione(\'' + jsq(id) + '\',' + (zr ? 0 : 1) + ')">' + I('check', 1) + (zr ? ' Вернуть' : ' Выполнено') + '</button>' +
+      '<button class="btn2" onclick="formPrzenies(\'' + jsq(id) + '\')">Перенести</button></div>' : '') +
     '<div class="ab"><button class="btn czerw" onclick="usunWyd(\'' + jsq(id) + '\')">' + I('trash', 1) + ' Удалить</button><button class="btn2" onclick="arkZamknij()">Отмена</button></div>');
+}
+function wydZrobione(id, z) {
+  arkZamknij();
+  zmiana('wydarzenieZrobione', { id: id, zrobione: z }, d => { const w = d.wydarzenia.find(x => x.id === id); if (w) w.status = z ? 'zrobione' : ''; }, z ? 'Отмечено выполненным' : 'Событие снова активно');
+}
+function formPrzenies(id) {
+  const w = D.wydarzenia.find(x => x.id === id); if (!w) return;
+  ark('<h4>Перенести «' + esc(w.tytul) + '»</h4><div class="dwa"><div><label>Дата</label><input id="pD" class="as-in" type="date" value="' + esc(w.start.slice(0, 10)) + '"></div>' +
+    '<div><label>Время</label><input id="pG" class="as-in" type="time" value="' + esc(w.start.slice(11, 16)) + '"></div></div>' +
+    '<div class="mute" style="margin:8px 0 14px">Напоминание сработает заново на новое время.</div>' +
+    '<div class="ab"><button class="btn" onclick="przeniesWyd(\'' + jsq(id) + '\')">' + I('check', 1) + ' Перенести</button><button class="btn2" onclick="arkZamknij()">Отмена</button></div>');
+}
+function przeniesWyd(id) {
+  const d = document.getElementById('pD').value, g = document.getElementById('pG').value;
+  if (!d || !g) return toast('Нужны дата и время');
+  const start = d + 'T' + g;
+  arkZamknij();
+  zmiana('wydarzenieZmien', { id: id, start: start }, x => { const w = x.wydarzenia.find(v => v.id === id); if (w) { if (w.start !== start) w.status = ''; w.start = start; x.wydarzenia.sort((a, b) => a.start < b.start ? -1 : 1); } }, 'Перенесено');
+  if (KAL) { KAL.d = d; KAL.m = d.slice(0, 7); render(); }
 }
 function usunWyd(id) { arkZamknij(); zmiana('wydarzenieUsun', { id: id }, d => d.wydarzenia = d.wydarzenia.filter(x => x.id !== id), 'Удалено'); }
 // имя в дательном падеже: Настя → Насте, Ирина → Ирине (прочие имена без изменений)

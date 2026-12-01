@@ -28,12 +28,12 @@
  * ===================================================================== */
 
 const TZ = 'Europe/Warsaw';
-const WERSJA = '0.10.1';
-const SCHEMAT = '11';
+const WERSJA = '0.11.0';
+const SCHEMAT = '12';
 
 const ARKUSZE = {
   Ludzie:        ['id', 'imie', 'rola', 'klucz', 'push', 'cisza_od', 'cisza_do', 'nazwisko', 'telefon', 'adres', 'prawo_jazdy'],
-  Wydarzenia:    ['id', 'tytul', 'start', 'kto', 'miejsce', 'przyp', 'przyp_wyslane', 'autor', 'czas'],
+  Wydarzenia:    ['id', 'tytul', 'start', 'kto', 'miejsce', 'przyp', 'przyp_wyslane', 'autor', 'czas', 'status'],
   Listy:         ['id', 'nazwa', 'ikona', 'widocznosc', 'kolejnosc', 'zakupy'],
   Pozycje:       ['id', 'lista', 'tytul', 'rodzic', 'dla', 'od', 'termin', 'przyp', 'przyp_wyslane', 'dzial', 'notatka', 'status', 'czas', 'czas_zrobione', 'kolejnosc', 'sklep'],
   Dzialy:        ['nazwa', 'dzial', 'czas', 'sklep'],
@@ -266,6 +266,26 @@ const API = {
       przyp: Number(p.przyp) || 0, przyp_wyslane: '', autor: ja.id, czas: teraz_() });
     const kto = listaKto_(p.kto).filter(x => x !== ja.id);
     if (kto.length) powiadom_(kto, '📅 ' + ja.imie + ' добавил(а): ' + p.tytul + ', ' + ladnaData_(p.start), false);
+    return stan_(ja);
+  },
+  // 0.11.0: wydarzenie zrobione (zostaje w kalendarzu, bez przypomnień) i przeniesienie na inny termin; wizyty (spr_/wiz_) mają własne ekrany
+  wydarzenieZrobione: (ja, p) => {
+    if (/^(spr|wiz)_/.test(String(p.id))) throw new Error('Визиты отмечаются на своём экране');
+    const o = znajdz_('Wydarzenia', p.id); if (!o) throw new Error('Нет такого события');
+    zmien_('Wydarzenia', o, { status: Number(p.zrobione) ? 'zrobione' : '' });
+    return stan_(ja);
+  },
+  wydarzenieZmien: (ja, p) => {
+    if (/^(spr|wiz)_/.test(String(p.id))) throw new Error('Визиты переносятся на своём экране');
+    if (!/^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(p.start || '')) throw new Error('Нужны дата и время');
+    const o = znajdz_('Wydarzenia', p.id); if (!o) throw new Error('Нет такого события');
+    const stare = tekstDaty_(o.start), zmienione = stare !== p.start;
+    // nowy termin = przypomnienie znów aktywne, a „zrobione” przestaje obowiązywać
+    zmien_('Wydarzenia', o, { start: p.start, przyp_wyslane: zmienione ? '' : o.przyp_wyslane, status: zmienione ? '' : o.status });
+    if (zmienione) {
+      const kto = listaKto_(o.kto).filter(x => x !== ja.id);
+      if (kto.length) powiadom_(kto, '📅 ' + ja.imie + ' перенёс(ла): ' + o.tytul + ' — теперь ' + ladnaData_(p.start), false);
+    }
     return stan_(ja);
   },
   wydarzenieUsun: (ja, p) => {
@@ -980,7 +1000,7 @@ function stan_(ja) {
   const widziWyd = o => { if (!/^(spr|wiz)_/.test(String(o.id))) return true; const k = String(o.kto || 'wszyscy'); if (k === 'wszyscy' || o.autor === ja.id) return true; const l = k.split(',');
     return l.indexOf(ja.id) >= 0 || (ja.rola === 'rodzic' && l.some(x => roleLudzi[x] === 'dziecko')); };
   const wyd = wiersze_('Wydarzenia').filter(widziWyd).map(o => ({ id: o.id, tytul: o.tytul, start: tekstDaty_(o.start), kto: String(o.kto || 'wszyscy'),
-    miejsce: o.miejsce, przyp: o.przyp, autor: o.autor }))
+    miejsce: o.miejsce, przyp: o.przyp, autor: o.autor, status: String(o.status || '') }))
     .filter(o => o.start.slice(0, 10) >= od && o.start.slice(0, 10) <= doD)
     .sort((a, b) => a.start < b.start ? -1 : 1);
   const wczoraj = Utilities.formatDate(plusDni_(-1), TZ, "yyyy-MM-dd'T'HH:mm");
@@ -1140,7 +1160,7 @@ function co15_() {
 function przypomnienia_() {
   const now = Date.now();
   wiersze_('Wydarzenia').forEach(o => {
-    const min = Number(o.przyp); if (!min || o.przyp_wyslane) return;
+    const min = Number(o.przyp); if (!min || o.przyp_wyslane || o.status === 'zrobione') return;
     const t = naDate_(tekstDaty_(o.start)).getTime();
     if (now >= t - min * 6e4 && now < t + 30 * 6e4) {
       zmien_('Wydarzenia', o, { przyp_wyslane: teraz_() });
