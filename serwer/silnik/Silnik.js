@@ -1,5 +1,6 @@
 /* =====================================================================
- * RODZINA — SILNIK aplikacji rodzinnej — v0.9.0, 23.11.2026
+ * RODZINA — SILNIK aplikacji rodzinnej — v0.12.0, 21.12.2026
+ * 0.12.0: „Котёл” — wspólny budżet rodziców: pozycje stałe (suma), udziały w procentach, dzień wypłaty każdego, kto trzyma konto, termin (np. czynsz do 5.); wpłaty na miesiąc docelowy (arkusz Wplaty), przypomnienia w dniu wypłaty i co 3 dni do wpłaty, co 3 miesiące „пересмотрите проценты”; paragony z pliku: kto kupił po numerze karty lojalnościowej (ustawienie karty: końcówka:id).
  * 0.10.1: kalendarz widzi rok do przodu i 5 tygodni wstecz (siatka miesiąca w aplikacji); wydarzenia-wizyty (spr_/wiz_) widzi tylko ten, kogo dotyczą, i rodzice dziecka.
  * 0.10.0: „sprawy” (wydarzenia): jedna sprawa = wizyta/operacja/zdarzenie z JEDNĄ datą, statusem, adresem, telefonem i długą notatką (do ~40 tys. znaków) oraz dowolną liczbą podpiętych dokumentów (kolumna Dokumenty.sprawa); jedno przypomnienie (wydarzenie spr_<id>); długa notatka także przy zwykłym dokumencie.
  * 0.9.0: dokumenty z wizytą: pola status (czeka/umowione/zrobione), do_kogo, adres, telefon, wizyta (data i godzina), wydarzenie; wizyta tworzy wydarzenie z przypomnieniem na 2 godziny przed (wizytaSync_), skierowania „czeka na zapis” w poniedziałkowej porannej wiadomości; Claude wyciąga z dokumentu lekarza/usługę, adres, telefon i datę wizyty, jeśli jest wydrukowana.
@@ -28,8 +29,8 @@
  * ===================================================================== */
 
 const TZ = 'Europe/Warsaw';
-const WERSJA = '0.11.0';
-const SCHEMAT = '12';
+const WERSJA = '0.12.0';
+const SCHEMAT = '13';
 
 const ARKUSZE = {
   Ludzie:        ['id', 'imie', 'rola', 'klucz', 'push', 'cisza_od', 'cisza_do', 'nazwisko', 'telefon', 'adres', 'prawo_jazdy'],
@@ -49,7 +50,8 @@ const ARKUSZE = {
   Dokumenty:     ['id', 'tytul', 'kategoria', 'wlasciciel', 'auto', 'widocznosc', 'plik', 'mime', 'nazwa_pliku', 'rozmiar', 'wazny_do', 'sos', 'notatka', 'od', 'czas', 'status', 'do_kogo', 'adres', 'telefon', 'wizyta', 'wydarzenie', 'sprawa'],
   Sprawy:        ['id', 'tytul', 'kategoria', 'wlasciciel', 'widocznosc', 'status', 'do_kogo', 'adres', 'telefon', 'wizyta', 'wydarzenie', 'notatka', 'od', 'czas'],   // 0.10.0: wizyta/operacja z wieloma dokumentami
   Dziennik:      ['czas', 'zrodlo', 'plik', 'status', 'odpowiedz'],
-  Slownik:       ['slowo', 'znaczenie', 'dzial', 'czas'],   // 0.9.1: słownik rodzinnego suржика (słowo → co znaczy)
+  Slownik:       ['slowo', 'znaczenie', 'dzial', 'czas'],
+  Wplaty:        ['id', 'cel', 'kto', 'kwota', 'czas'],   // 0.12.0: wpłaty do kotła; cel = miesiąc, który kocioł opłaca (rrrr-mm)   // 0.9.1: słownik rodzinnego suржика (słowo → co znaczy)
   Auta:          ['id', 'nazwa', 'marka', 'nr_rej', 'vin', 'rok', 'silnik', 'ubezpieczyciel', 'polisa', 'polisa_do', 'tel_szkody', 'tel_assistance', 'ac', 'notatka', 'czas', 'kolor']
 };
 
@@ -83,7 +85,14 @@ const USTAWIENIA_START = [
   ['poranek', '07:00', 'утренняя сводка'],
   ['wieczor', '20:00', 'вечерняя сводка (в воскресенье — план на неделю)'],
   ['model', 'claude-haiku-5-5', 'модель Claude для быстрого добавления'],
-  ['adres_domu', '', 'адрес дома (для звонка 112 из SOS)']
+  ['adres_domu', '', 'адрес дома (для звонка 112 из SOS)'],
+  ['budzet_pozycje', '', 'котёл: постоянные траты, JSON [["Квартира",2900],…]'],
+  ['budzet_udzialy', '', 'котёл: проценты, JSON {"id":60,…}'],
+  ['budzet_dni', '', 'котёл: день зарплаты каждого, JSON {"id":27,…}'],
+  ['budzet_konto', '', 'котёл: у кого счёт котла (id)'],
+  ['budzet_termin', '5', 'котёл: до какого числа деньги должны быть на счёте'],
+  ['budzet_przeglad', '', 'котёл: когда последний раз смотрели проценты'],
+  ['karty', '', 'карты Biedronka: конец номера:id через запятую (кто купил по чеку из файла)']
 ];
 
 const LISTY_START = [
@@ -186,6 +195,11 @@ function schemat_(sila) {
   if (pr.getProperty('MIGRACJA_06') !== 'tak') {
     wiersze_('Pozycje').filter(o => o.sklep).forEach(o => zmien_('Pozycje', o, { sklep: '' }));
     pr.setProperty('MIGRACJA_06', 'tak');
+  }
+  // migracja 0.12: paragony z plików dostają „kto kupił” po karcie lojalnościowej (jeśli ustawienie karty jest wypełnione)
+  if (pr.getProperty('MIGRACJA_012') !== 'tak' && ust_('karty')) {
+    try { paragonyKto_(); } catch (e) { dziennik_('migracja-012', '', 'wyjątek', String(e.message).slice(0, 300)); }
+    pr.setProperty('MIGRACJA_012', 'tak');
   }
   pr.setProperty('SCHEMAT', SCHEMAT);
 }
@@ -382,6 +396,19 @@ const API = {
     const mies = tekstDaty_(o.data).slice(0, 7);
     usunWiersze_('Wydatki', [o]);
     return wydatkiMiesiac_(mies);
+  },
+  // --- 0.12.0: котёл (wspólny budżet rodziców)
+  budzet: (ja) => { tylkoRodzic_(ja); return budzet_(); },
+  budzetZapisz: (ja, p) => { tylkoRodzic_(ja); budzetZapisz_(ja, p); return stan_(ja); },
+  budzetPrzeglad: (ja) => { tylkoRodzic_(ja); ustZapisz_('budzet_przeglad', dzien_()); return stan_(ja); },
+  wplata: (ja, p) => { tylkoRodzic_(ja); wplata_(ja, p); return stan_(ja); },
+  // kto kupił: przy każdej tracie można zmienić (np. paragon Ирины wczytany jako mój)
+  wydatekKto: (ja, p) => {
+    tylkoRodzic_(ja);
+    const o = znajdz_('Wydatki', p.id); if (!o) throw new Error('Нет такой записи');
+    if (!wiersze_('Ludzie').some(x => x.id === p.kto && x.rola === 'rodzic')) throw new Error('Нет такого человека');
+    zmien_('Wydatki', o, { kto: p.kto });
+    return wydatkiMiesiac_(tekstDaty_(o.data).slice(0, 7));
   },
   // „Gdzie taniej?”: Claude szuka aktualnych akcji w sieci (płatne — tylko na żądanie)
   cenaSzukaj: (ja, p) => {
@@ -1026,6 +1053,7 @@ function stan_(ja) {
     miejsca: wiersze_('Miejsca').filter(m => m.dla === "wszyscy" || m.dla === ja.id || ja.rola === "rodzic")
       .sort((a, b) => Number(a.kolejnosc) - Number(b.kolejnosc)).map(m => ({ id: String(m.id), nazwa: m.nazwa, adres: m.adres, tryb: m.tryb, dla: m.dla })),
     ceny: cenyDlaPozycji_(poz), plan: planDla_(poz), katWyd: KAT_WYDATKOW, wydatkiOk: ja.rola === 'rodzic',
+    budzet: ja.rola === 'rodzic' ? budzetBezpiecznie_() : null,
     wydarzenia: wyd, zadania: zad, powiadomienia: pw,
     jade: listaKto_(ust_('kto_jedzie')).indexOf(ja.id) >= 0,
     seria: seriaKto ? seria_(seriaKto) : { dni: 0, zrobione: 0 }, seriaKto: seriaKto,
@@ -1149,6 +1177,7 @@ function co15_() {
     przypomnieniaPozycji_();
     try { wejscie_(3); } catch (e) {}
     try { paragony_(6); } catch (e) {}
+    try { budzetPrzypomnienia_(); } catch (e) { dziennik_('budzet', '', 'wyjątek', String(e.message).slice(0, 300)); }
     const pr = PropertiesService.getScriptProperties(), dz = dzien_(), g = godz_();
     if (g >= ust_('poranek') && g < '12:00' && pr.getProperty('poranek') !== dz) { pr.setProperty('poranek', dz); podsumowanie_('poranek'); }
     if (g >= ust_('wieczor') && g < '23:00' && pr.getProperty('wieczor') !== dz) { pr.setProperty('wieczor', dz); podsumowanie_('wieczor'); }
@@ -1344,7 +1373,7 @@ function czystyTekst_(h) { return String(h || '').replace(/<[^>]+>/g, ' ').repla
 // fiskalny JSON (Biedronka: kwoty w groszach, rabat to osobna linia zaraz po pozycji) → { sklep, data, suma, pozycje:[{nazwa, ilosc, cena (jednostkowa po rabacie), razem}], uwaga }
 function paragonZJson_(tekst) {
   const j = JSON.parse(tekst), body = Array.isArray(j.body) ? j.body : [], head = Array.isArray(j.header) ? j.header : [];
-  let sklepTxt = '', iso = '';
+  let sklepTxt = '', iso = '', karta = '';
   head.forEach(h => {
     if (h.headerText) sklepTxt += ' ' + czystyTekst_(h.headerText.headerTextLines);
     if (h.headerData && h.headerData.date) iso = h.headerData.date;
@@ -1361,6 +1390,7 @@ function paragonZJson_(tekst) {
       if (!d.isStorno) linie[linie.length - 1].rabat += v; else linie[linie.length - 1].rabat -= v;
     } else if (b.sumInCurrency) suma = Number(b.sumInCurrency.fiscalTotal) || suma;
     else if (b.fiscalFooter && b.fiscalFooter.date) iso = b.fiscalFooter.date;
+    else if (b.addLine && /karty/i.test(czystyTekst_(b.addLine.data))) { const m = czystyTekst_(b.addLine.data).match(/(\d+)\s*$/); if (m) karta = m[1]; }
   });
   const pozycje = linie.map(l => { const netto = l.brutto - l.rabat; return { nazwa: l.nazwa, ilosc: l.ilosc, razem: Math.round(netto) / 100,
     cena: (l.rabat === 0 && l.jedn > 0 ? l.jedn : Math.round(netto / l.ilosc)) / 100 }; }).filter(x => x.nazwa && x.cena > 0);
@@ -1369,7 +1399,7 @@ function paragonZJson_(tekst) {
   const uwaga = Math.abs(poz - suma / 100) > 0.05 ? 'проверь: сумма позиций ' + poz.toFixed(2) + ' ≠ итог ' + (suma / 100).toFixed(2) : '';
   if (!iso) throw new Error('нет даты');
   return { sklep: sklepKanon_(SIECI.filter(x => norm_(sklepTxt).indexOf(norm_(x)) >= 0)[0] || sklepTxt.split(/\s{2,}|\d/)[0] || 'Sklep'),
-    data: dzien_(new Date(iso)), suma: suma / 100, pozycje: pozycje, uwaga: uwaga };
+    data: dzien_(new Date(iso)), suma: suma / 100, pozycje: pozycje, uwaga: uwaga, karta: karta };
 }
 
 // skróty z paragonu → ogólna nazwa po rosyjsku (do dopasowania z listą zakupów); jedno tanie zapytanie tekstowe na paragon
@@ -1409,7 +1439,7 @@ function paragony_(limit) {
       const p = paragonZJson_(plik.getBlob().getDataAsString('UTF-8'));
       const ogolne = nazwyOgolne_(p.pozycje.map(x => x.nazwa));
       const kat = /rossmann|hebe/i.test(p.sklep) ? 'zdrowie' : 'jedzenie';
-      dodaj_('Wydatki', { id: id, data: p.data, kwota: p.suma.toFixed(2), kategoria: kat, sklep: p.sklep, opis: ('Чек из файла, ' + p.pozycje.length + ' поз. ' + p.uwaga).trim().slice(0, 200), kto: admin.id, zrodlo: 'paragon', czas: teraz_() });
+      dodaj_('Wydatki', { id: id, data: p.data, kwota: p.suma.toFixed(2), kategoria: kat, sklep: p.sklep, opis: ('Чек из файла, ' + p.pozycje.length + ' поз. ' + p.uwaga).trim().slice(0, 200), kto: ktoZKarty_(p.karta) || admin.id, zrodlo: 'paragon', czas: teraz_() });
       p.pozycje.forEach((x, i) => { const produkt = ogolne[i]; if (produkt) dodaj_('Ceny', { id: id_(), produkt: produkt, nazwa: x.nazwa.slice(0, 80), sklep: p.sklep, cena: x.cena.toFixed(2), data: p.data, wydatek: id }); });
       znane[id] = 1; plik.setDescription('rodzina:wczytany'); ile++;
     } catch (e) {
@@ -1418,6 +1448,132 @@ function paragony_(limit) {
     }
   }
   return { ile: ile, bledy: bledy, zostalo: zostalo };
+}
+
+// ---------------------------------------------------------------- 0.12.0: котёл (wspólny budżet rodziców)
+// Kocioł zbierany w miesiącu M opłaca miesiąc M+1 (czynsz do budzet_termin). Do terminu włącznie celem jest bieżący miesiąc, po nim — następny.
+const MIES_NA = ['январь', 'февраль', 'март', 'апрель', 'май', 'июнь', 'июль', 'август', 'сентябрь', 'октябрь', 'ноябрь', 'декабрь'];
+function ustZapisz_(k, v) {
+  const o = wiersze_('Ustawienia').filter(x => x.klucz === k)[0];
+  if (o) zmien_('Ustawienia', o, { wartosc: v }); else dodaj_('Ustawienia', { klucz: k, wartosc: v, opis: '' });
+}
+function jsonUst_(k, dom) { try { const v = JSON.parse(ust_(k) || 'null'); return v === null ? dom : v; } catch (e) { return dom; } }
+function miesPlus_(m, n) { let y = Number(m.slice(0, 4)), mo = Number(m.slice(5, 7)) + n; while (mo > 12) { mo -= 12; y++; } while (mo < 1) { mo += 12; y--; } return y + '-' + ('0' + mo).slice(-2); }
+function dniMies_(m) { return new Date(Number(m.slice(0, 4)), Number(m.slice(5, 7)), 0).getDate(); }
+function dzienW_(m, d) { return m + '-' + ('0' + Math.min(Math.max(1, Number(d) || 1), dniMies_(m))).slice(-2); }
+const zlote_ = n => (Math.round(n * 100) / 100).toFixed(2).replace('.', ',') + ' zł';
+function imieDat_(imie) { const s = String(imie || ''); return /а$/.test(s) ? s.slice(0, -1) + 'е' : /я$/.test(s) ? s.slice(0, -1) + 'и' : s; }
+
+function budzetCel_(dz, termin) {
+  dz = dz || dzien_();
+  const m = dz.slice(0, 7);
+  return Number(dz.slice(8, 10)) <= termin ? m : miesPlus_(m, 1);
+}
+
+function budzet_() {
+  const pozycje = (jsonUst_('budzet_pozycje', []) || []).filter(x => Array.isArray(x) && x[0] && liczba_(x[1]) > 0).map(x => [String(x[0]), liczba_(x[1])]);
+  const udz = jsonUst_('budzet_udzialy', {}) || {}, dni = jsonUst_('budzet_dni', {}) || {};
+  const termin = Math.min(28, Math.max(1, Number(ust_('budzet_termin')) || 5));
+  const suma = Math.round(pozycje.reduce((t, x) => t + x[1], 0) * 100) / 100;
+  const ludzie = wiersze_('Ludzie').filter(o => o.rola === 'rodzic');
+  const ids = ludzie.map(o => o.id).filter(id => Number(udz[id]) > 0);
+  const cel = budzetCel_(dzien_(), termin);
+  const wpl = wiersze_('Wplaty').filter(o => String(o.cel) === cel);
+  let reszta = suma;
+  const osoby = ids.map((id, i) => {
+    const proc = Number(udz[id]);
+    const kwota = i === ids.length - 1 ? Math.round(reszta * 100) / 100 : Math.round(suma * proc) / 100;
+    reszta -= kwota;
+    const w = wpl.filter(o => o.kto === id)[0];
+    return { id: id, imie: imieOsoby_(id), proc: proc, kwota: kwota, dzien: Number(dni[id]) || 0, wplacil: !!w, czas: w ? tekstDaty_(w.czas) : '' };
+  });
+  const przeglad = ust_('budzet_przeglad');
+  const przegladDni = /^\d{4}-\d\d-\d\d$/.test(przeglad) ? Math.round((naDate_(dzien_() + 'T00:00') - naDate_(przeglad + 'T00:00')) / 864e5) : null;
+  return { ustawione: !!(pozycje.length && osoby.length), pozycje: pozycje, suma: suma, termin: termin, konto: ust_('budzet_konto'), cel: cel,
+    celNazwa: MIES_NA[Number(cel.slice(5, 7)) - 1], doDnia: dzienW_(cel, termin), osoby: osoby, przeglad: przeglad, przegladDni: przegladDni,
+    rodzice: ludzie.map(o => ({ id: o.id, imie: o.imie, proc: Number(udz[o.id]) || 0, dzien: Number(dni[o.id]) || 0 })) };
+}
+function budzetBezpiecznie_() { try { return budzet_(); } catch (e) { return null; } }
+
+function budzetZapisz_(ja, p) {
+  let poz, udz, dni;
+  try { poz = JSON.parse(p.pozycje || '[]'); udz = JSON.parse(p.udzialy || '{}'); dni = JSON.parse(p.dni || '{}'); } catch (e) { throw new Error('Непонятные данные'); }
+  poz = (Array.isArray(poz) ? poz : []).map(x => [String((x || [])[0] || '').trim().slice(0, 40), Math.round(liczba_((x || [])[1]) * 100) / 100]).filter(x => x[0] && x[1] > 0).slice(0, 20);
+  if (!poz.length) throw new Error('Нужна хотя бы одна трата');
+  const rodz = rodzice_(), u = {}, d = {};
+  rodz.forEach(id => { const v = Math.round(liczba_(udz[id])); if (v > 0) u[id] = v; const x = Math.round(liczba_(dni[id])); if (x >= 1 && x <= 31) d[id] = x; });
+  const razem = Object.keys(u).reduce((t, k) => t + u[k], 0);
+  if (razem !== 100) throw new Error('Проценты должны давать 100 (сейчас ' + razem + ')');
+  const konto = rodz.indexOf(p.konto) >= 0 ? p.konto : (Object.keys(u)[0] || '');
+  const termin = Math.min(28, Math.max(1, Math.round(liczba_(p.termin)) || 5));
+  const stareU = ust_('budzet_udzialy');
+  ustZapisz_('budzet_pozycje', JSON.stringify(poz));
+  ustZapisz_('budzet_udzialy', JSON.stringify(u));
+  ustZapisz_('budzet_dni', JSON.stringify(d));
+  ustZapisz_('budzet_konto', konto);
+  ustZapisz_('budzet_termin', String(termin));
+  if (stareU !== JSON.stringify(u) || !ust_('budzet_przeglad')) ustZapisz_('budzet_przeglad', dzien_());
+  const inni = rodz.filter(x => x !== ja.id);
+  if (inni.length) powiadom_(inni, '💰 ' + ja.imie + ' изменил(а) котёл: ' + zlote_(poz.reduce((t, x) => t + x[1], 0)) + ' в месяц, ' +
+    Object.keys(u).map(k => imieOsoby_(k) + ' ' + u[k] + '%').join(' / '), false);
+}
+
+function wplata_(ja, p) {
+  const b = budzet_(), kto = p.kto || ja.id, o = b.osoby.filter(x => x.id === kto)[0];
+  if (!o) throw new Error('Этот человек не платит в котёл');
+  const jest = wiersze_('Wplaty').filter(x => String(x.cel) === b.cel && x.kto === kto);
+  if (Number(p.cofnij)) { usunWiersze_('Wplaty', jest); return; }
+  if (jest.length) return;
+  dodaj_('Wplaty', { id: id_(), cel: b.cel, kto: kto, kwota: o.kwota.toFixed(2), czas: teraz_() });
+  const inni = rodzice_().filter(x => x !== ja.id);
+  const kim = kto === ja.id ? ja.imie + ' перевёл(а)' : ja.imie + ' отметил(а): ' + o.imie + ' перевёл(а)';
+  if (inni.length) powiadom_(inni, '💰 ' + kim + ' ' + zlote_(o.kwota) + ' в котёл на ' + b.celNazwa, false);
+}
+
+// raz dziennie po porannym podsumowaniu: kto jeszcze nie wpłacił — w dniu wypłaty i co 3 dni; co 3 miesiące — „пересмотрите проценты”
+function budzetPrzypomnienia_() {
+  const pr = PropertiesService.getScriptProperties(), dz = dzien_();
+  if (godz_() < (ust_('poranek') || '07:00') || pr.getProperty('budzet_dzien') === dz) return;
+  pr.setProperty('budzet_dzien', dz);
+  const b = budzet_(); if (!b.ustawione) return;
+  const dzisT = naDate_(dz + 'T00:00').getTime();
+  b.osoby.forEach(o => {
+    if (o.wplacil || !o.dzien) return;
+    const wyplata = dzienW_(miesPlus_(b.cel, -1), o.dzien);
+    const ile = Math.round((dzisT - naDate_(wyplata + 'T00:00').getTime()) / 864e5);
+    if (ile < 0 || ile % 3 !== 0 || dz > b.doDnia) return;
+    const t = o.id === b.konto ? 'отложи ' + zlote_(o.kwota) + ' на счёт котла' : 'переведи ' + imieDat_(imieOsoby_(b.konto)) + ' ' + zlote_(o.kwota);
+    powiadom_([o.id], '💰 Котёл на ' + b.celNazwa + ': ' + t + ' (до ' + b.doDnia.slice(8, 10) + '.' + b.doDnia.slice(5, 7) + '). Потом нажми «Перевёл» на главном экране.', true);
+  });
+  if (b.przegladDni !== null && b.przegladDni >= 90) {
+    const ost = pr.getProperty('budzet_przeglad_wyslano') || '';
+    if (!ost || Math.round((dzisT - naDate_(ost + 'T00:00').getTime()) / 864e5) >= 30) {
+      pr.setProperty('budzet_przeglad_wyslano', dz);
+      powiadom_(b.osoby.map(o => o.id), '📊 Прошло 3 месяца — посмотрите, честны ли ещё проценты котла: ' + b.osoby.map(o => o.imie + ' ' + o.proc + '%').join(' / ') + '. Если да — нажмите «Проценты в силе».', false);
+    }
+  }
+}
+
+// karty lojalnościowe: „308:vasya,329:irina” → kto kupił po końcówce numeru karty z paragonu
+function ktoZKarty_(karta) {
+  karta = String(karta || ''); if (!karta) return '';
+  const m = {}; String(ust_('karty') || '').split(',').forEach(x => { const a = x.split(':').map(s => s.trim()); if (a[0] && a[1]) m[a[0]] = a[1]; });
+  const rodz = rodzice_();
+  const k = Object.keys(m).filter(x => karta.slice(-x.length) === x)[0];
+  return k && rodz.indexOf(m[k]) >= 0 ? m[k] : '';
+}
+// raz (migracja 0.12): już wczytane paragony z plików dostają właściwego „kto kupił”
+function paragonyKto_() {
+  const wyd = {}; wiersze_('Wydatki').filter(o => /^par_/.test(String(o.id))).forEach(o => wyd[String(o.id)] = o);
+  const it = folderParagony_().getFiles();
+  let ile = 0;
+  while (it.hasNext()) {
+    const plik = it.next(), nazwa = plik.getName();
+    if (!/\.json$/i.test(nazwa)) continue;
+    const o = wyd['par_' + nazwa.replace(/\.[^.]+$/, '').replace(/[^\w-]/g, '').slice(0, 40)]; if (!o) continue;
+    try { const kto = ktoZKarty_(paragonZJson_(plik.getBlob().getDataAsString('UTF-8')).karta); if (kto && kto !== o.kto) { zmien_('Wydatki', o, { kto: kto }); ile++; } } catch (e) {}
+  }
+  return ile;
 }
 
 // ---------------------------------------------------------------- „Gdzie co kupić”

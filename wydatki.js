@@ -100,7 +100,14 @@
     const o = WYD.dane && WYD.dane.lista.find(x => x.id === id); if (!o) return;
     ark('<h4>' + esc(o.sklep || o.opis || katNazwa(o.kategoria)) + '</h4><div class="wsuma" style="font-size:28px">' + zl(o.kwota) + '</div>' +
       '<div class="mute" style="margin:6px 0 12px">' + dm(o.data) + ' · ' + esc(katNazwa(o.kategoria)) + ' · ' + esc(o.ktoImie) + (o.zrodlo === 'paragon' ? ' · из чека' : '') + (o.opis && o.sklep ? '<br>' + esc(o.opis) : '') + '</div>' +
+      '<label>Кто купил</label>' + chipsy('wdKto', (D.ludzie || []).filter(x => x.rola === 'rodzic').map(x => [x.id, x.imie]), [o.kto], true) +
+      '<button class="btn2 szer" style="margin-top:8px" onclick="wydKto(\'' + jsq(id) + '\')">' + I('check', 1) + ' Сохранить «кто купил»</button>' +
       '<div class="ab"><button class="btn czerw" onclick="wydUsun(\'' + jsq(id) + '\')">' + I('trash', 1) + ' Удалить</button><button class="btn2" onclick="arkZamknij()">Закрыть</button></div>');
+  };
+  window.wydKto = function (id) {
+    const kto = (document.querySelector('#wdKto .chip.on') || { dataset: { v: '' } }).dataset.v; if (!kto) return;
+    api('wydatekKto', { id: id, kto: kto }).then(w => { WYD.dane = w; arkZamknij(); toast('Сохранено'); })
+      .catch(e => toast(/Неизвестное действие/.test(e.message) ? 'Сервер ещё не обновлён: Ещё → Система → Обновление системы' : e.message));
   };
   window.wydUsun = function (id) {
     api('wydatekUsun', { id: id, mies: WYD.mies }).then(w => { WYD.dane = w; arkZamknij(); toast('Удалено'); }).catch(e => toast(e.message));

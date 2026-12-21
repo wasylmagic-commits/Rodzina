@@ -463,10 +463,12 @@
 <script src="skan.js"></script>
 <script src="dokumenty.js"></script>
 <script src="wydatki.js"></script>
+<script src="budzet.js"></script>
 <script src="droga.js"></script>
 <script src="sos.js"></script>
 <script>
 /* Rodzina (aplikacja „Семья”) v0.3 — 23.11.2026
+ * 0.12: „Котёл” — wspólny budżet rodziców (budzet.js): karta na „Сегодня” (kto już wpłacił, „Я перевёл”), ustawienia w Ещё → Котёл; w Тратах można zmienić „кто купил”.
  * 0.3: zakładka Документы (dokumenty.js), SOS i oświadczenie o kolizji (sos.js), Настройки: kolor, tło, moje dane, rodzina, auta (ustawienia.js),
  *      PDF i schowek w telefonie (pdf.js), skaner z Serwis myjni (skan.js + opencv.js), zadania dla dziecka na „Сегодня”.
  * Wygląd i elementy sterujące jak w Serwis myjni (iOS: arkusze od dołu, segmenty, pasek kart, toast), akcent fioletowy.
@@ -474,7 +476,7 @@
  * Przesuwanie palcem tylko między dolnymi zakładkami (jak w Serwis myjni, można wyłączyć w Настройки); na pozycjach list nigdy – kółka „сделано”, przyciski i menu „⋯”.
  * Zmiana widoczna od razu (optymistycznie), serwer dogania w tle; odświeżenie przy otwarciu, powrocie i przyciskiem.
  */
-const WERSJA_APLIKACJI = '0.11.0';
+const WERSJA_APLIKACJI = '0.12.0';
 let SZ = null;   // stan szybkiego dodawania na „Сегодня”: {tekst, stan: 'laduje'|'blad', blad}
 const LS = { get: k => { try { return localStorage.getItem('rodzina.' + k) || ''; } catch (e) { return ''; } }, set: (k, v) => { try { localStorage.setItem('rodzina.' + k, v); } catch (e) {} } };
 (function () {
@@ -678,6 +680,7 @@ function wDzis() {
       '<div class="seg" style="margin:12px 0 0">' + [0, 20, 40, 60].map(m => '<button class="' + (JADE_MIN === m ? 'on' : '') + '" onclick="JADE_MIN=' + m + ';render()">' + (m ? m + ' мин' : 'без времени') + '</button>').join('') + '</div></div>';
   }
   if (D.wydatkiOk && window.wydFoto) h += '<label class="btn szer" style="min-height:60px;font-size:18px;margin-bottom:14px"><input type="file" accept="image/*" capture="environment" hidden onchange="wydFoto(this)">' + I('camera', 1) + ' Сфотографировать чек</label>';
+  if (window.budzetKarta) h += budzetKarta();
   if (window.drogaKarta) h += drogaKarta();
   if (window.dokKarta) h += dokKarta();
   const kuch = (D.zadania || []).filter(z => z.typ === 'kuchnia' && z.status === 'nowe');
@@ -1177,12 +1180,14 @@ function wWiecej() {
   if (PODSTR === 'info') return wSystem();
   if (PODSTR === 'slownik') return wSlownik();
   if (PODSTR === 'wyd' && window.wWydatki) return wWydatki();
+  if (PODSTR === 'budzet' && window.wBudzet) return wBudzet();
   if (PODSTR === 'droga' && window.wDroga) return wDroga();
   // 0.5.0: porządek – tylko to, czego nie ma gdzie indziej. SOS jest w nagłówku, seria na «Сегодня», Wejscie w «Документы», powiadomienia w Настройки.
   const kafle = [['gear', 'Настройки', 'цвет, фон, уведомления, мои данные, машины', 'podstrona(\'ust\')'],
     ['info', 'Система', D.ja.admin ? 'версия и обновления' : 'версия ' + WERSJA_APLIKACJI, 'podstrona(\'info\')']];
   if (D.slownikOk) kafle.splice(1, 0, ['spark', 'Словарь семьи', 'ваши слова и что они значат', 'podstrona(\'slownik\')']);
   if (D.miejsca && window.wDroga) kafle.unshift(['pin', 'Дорога', 'места и маршруты, «не знаю, куда идти»', 'podstrona(\'droga\')']);
+  if (D.budzet && window.wBudzet) kafle.unshift(['wallet', 'Котёл', 'общий бюджет: кто сколько кладёт', 'budzetOtworz()']);
   if (D.wydatkiOk && window.wydOtworz) kafle.unshift(['wallet', 'Траты', 'чеки, магазины, аналитика', 'wydOtworz()']);
   return '<div class="more">' + kafle.map(([ic, t, s, f]) => '<button onclick="' + f + '"><div class="ch">' + I(ic) + '</div><div><b>' + esc(t) + '</b><span>' + esc(s) + '</span></div></button>').join('') + '</div>';
 }
