@@ -476,7 +476,7 @@
  * Przesuwanie palcem tylko między dolnymi zakładkami (jak w Serwis myjni, można wyłączyć w Настройки); na pozycjach list nigdy – kółka „сделано”, przyciski i menu „⋯”.
  * Zmiana widoczna od razu (optymistycznie), serwer dogania w tle; odświeżenie przy otwarciu, powrocie i przyciskiem.
  */
-const WERSJA_APLIKACJI = '0.12.2';
+const WERSJA_APLIKACJI = '0.12.3';
 let SZ = null;   // stan szybkiego dodawania na „Сегодня”: {tekst, stan: 'laduje'|'blad', blad}
 const LS = { get: k => { try { return localStorage.getItem('rodzina.' + k) || ''; } catch (e) { return ''; } }, set: (k, v) => { try { localStorage.setItem('rodzina.' + k, v); } catch (e) {} } };
 (function () {
@@ -894,7 +894,7 @@ function wListy() {
     return '<button class="' + (LISTA === id ? 'on' : '') + '" onclick="wybierzListe(\'' + jsq(id) + '\')">' + I(ikonaListy(id), 1) + esc(nazwaListy(id)) + (n ? ' <em class="licz">' + n + '</em>' : '') + '</button>';
   }).join('') + '</div>';
   const zak = czyZakupy(LISTA);
-  h += '<div class="szybko"><input id="nowa" class="as-in" placeholder="' + (zak ? 'Молоко, хлеб, корм… (через запятую)' : 'Новая задача в «' + esc(nazwaListy(LISTA)) + '»') + '" onkeydown="if(event.key===\'Enter\')dodajPoz()"><button class="btn okr" onclick="dodajPoz()" aria-label="Добавить">' + I('plus') + '</button></div>';
+  h += '<div class="szybko"><input id="nowa" class="as-in" enterkeyhint="send" placeholder="' + (zak ? 'Молоко, хлеб, корм… (через запятую)' : 'Новая задача в «' + esc(nazwaListy(LISTA)) + '»') + '" onkeydown="if(event.key===\'Enter\')dodajPoz()"><button class="btn okr" onclick="dodajPoz()" aria-label="Добавить">' + I('plus') + '</button></div>';
   const wszystkie = glowne(LISTA), otwarteAll = wszystkie.filter(o => o.status !== 'zrobione'), zrobione = wszystkie.filter(o => o.status === 'zrobione');
   if (zak) h += chipyTypow(otwarteAll);
   const otwarte = zak && TYP_F ? otwarteAll.filter(o => typPoz(o) === TYP_F) : otwarteAll;
@@ -1411,6 +1411,14 @@ document.getElementById('logo').innerHTML = I('home');
 document.getElementById('odsw').innerHTML = I('refresh');
 document.getElementById('pwb').innerHTML = I('bell');
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+// 0.12.3: Enter w polach dodawania — także gdy klawiatura Androida (IME) nie wysyła zwykłego keydown „Enter” (key „Unidentified”, keyCode 229) i tylko wstawia nowy wiersz
+(function () {
+  const AKCJE = { nowa: () => dodajPoz(), edNowa: () => dodajPod(), szt: () => szybko(), szZn: () => szybkoUcz() };
+  const ent = ev => { const f = AKCJE[ev.target && ev.target.id]; if (!f) return false; ev.preventDefault(); f(); return true; };
+  document.addEventListener('keydown', ev => { if (ev.key === 'Enter' || ev.keyCode === 13) ent(ev); }, true);
+  document.addEventListener('beforeinput', ev => { if (ev.inputType === 'insertLineBreak' || ev.inputType === 'insertParagraph') ent(ev); }, true);
+  document.addEventListener('input', ev => { const e = ev.target; if (e && AKCJE[e.id] && /\n/.test(e.value) && e.tagName === 'INPUT') { e.value = e.value.replace(/\n/g, ''); } }, true);
+})();
 document.addEventListener('visibilitychange', () => { if (!document.hidden && !document.getElementById('ark').classList.contains('on')) load(); });
 nav();
 load();
