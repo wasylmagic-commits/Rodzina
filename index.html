@@ -476,7 +476,7 @@
  * Przesuwanie palcem tylko między dolnymi zakładkami (jak w Serwis myjni, można wyłączyć w Настройки); na pozycjach list nigdy – kółka „сделано”, przyciski i menu „⋯”.
  * Zmiana widoczna od razu (optymistycznie), serwer dogania w tle; odświeżenie przy otwarciu, powrocie i przyciskiem.
  */
-const WERSJA_APLIKACJI = '0.12.1';
+const WERSJA_APLIKACJI = '0.12.2';
 let SZ = null;   // stan szybkiego dodawania na „Сегодня”: {tekst, stan: 'laduje'|'blad', blad}
 const LS = { get: k => { try { return localStorage.getItem('rodzina.' + k) || ''; } catch (e) { return ''; } }, set: (k, v) => { try { localStorage.setItem('rodzina.' + k, v); } catch (e) {} } };
 (function () {
@@ -1039,6 +1039,7 @@ function klik(id) {
 function dodajPoz() {
   const e = document.getElementById('nowa'), v = e.value.trim(); if (!v) return;
   const lista = LISTA, zak = czyZakupy(lista), id = nowyId();
+  e.value = '';   // 0.12.2: czyścimy przed przerysowaniem, inaczej ochrona pola przywróci dodany tekst
   const tytuly = zak ? v.split(/[,;\n]/).map(s => s.trim()).filter(Boolean) : [v];
   zmiana('pozDodaj', { lista: lista, tytul: v, id: id }, d => tytuly.forEach((t, i) => d.pozycje.push({ id: noweId(i ? nowyId() : id), lista: lista, tytul: t, rodzic: '',
     dla: lista === 'moje' ? d.ja.id : '', od: d.ja.id, termin: '', przyp: '', dzial: zak ? 'inne' : '', sklep: '', notatka: '', status: 'nowe', kolejnosc: Date.now() + i })));
