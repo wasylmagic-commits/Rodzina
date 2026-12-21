@@ -1,5 +1,6 @@
 /* =====================================================================
  * RODZINA — SILNIK aplikacji rodzinnej — v0.12.0, 21.12.2026
+ * 0.12.4: więcej słów w działach (kasza, karkówka, łopatka, szynka, patyczki, żel pod prysznic…) + jednorazowe ponowne przydzielenie otwartych zakupów z działu „inne”.
  * 0.12.1: import paragonów z plików: Claude pracuje bez blokady arkusza (blokada tylko na zapis), co15 i „Загрузить чеки” nie blokują już reszty aplikacji („Тайм-аут блокировки”).
  * 0.12.0: „Котёл” — wspólny budżet rodziców: pozycje stałe (suma), udziały w procentach, dzień wypłaty każdego, kto trzyma konto, termin (np. czynsz do 5.); wpłaty na miesiąc docelowy (arkusz Wplaty), przypomnienia w dniu wypłaty i co 3 dni do wpłaty, co 3 miesiące „пересмотрите проценты”; paragony z pliku: kto kupił po numerze karty lojalnościowej (ustawienie karty: końcówka:id).
  * 0.10.1: kalendarz widzi rok do przodu i 5 tygodni wstecz (siatka miesiąca w aplikacji); wydarzenia-wizyty (spr_/wiz_) widzi tylko ten, kogo dotyczą, i rodzice dziecka.
@@ -30,7 +31,7 @@
  * ===================================================================== */
 
 const TZ = 'Europe/Warsaw';
-const WERSJA = '0.12.1';
+const WERSJA = '0.12.4';
 const SCHEMAT = '13';
 
 const ARKUSZE = {
@@ -107,14 +108,14 @@ const LISTY_START = [
 const DZIALY = [
   ['warzywa', 'Овощи и фрукты', 'овощ фрукт картош картоф морков лук чеснок помидор томат огур капуст перец банан яблок груш апельсин мандарин лимон виноград зелен укроп петруш салат кабач баклаж свекл ягод клубник авокадо гриб шампиньон ziemniak marchew cebul czosnek pomidor ogór kapust papryk banan jabł grusz pomarańcz cytryn winogron sałat pietruszk koper burak grzyb pieczark awokado'],
   ['nabial', 'Молочное и яйца', 'молок кефир сметан творог сыр йогурт ряжен масло сливоч сливк яйц яиц mleko mleka kefir śmietan twaróg twarog ser jogurt masło maslo jaj śmietank'],
-  ['mieso', 'Мясо и рыба', 'мяс кур курин филе фарш свин говяд индей колбас сосис сардел ветчин бекон рыб лосос селед кревет mięs mies kurczak filet mielon wieprz wołow indyk kiełbas kielbas parówk szynk boczek ryb łosoś losos śledź krewet kotlet makrel'],
+  ['mieso', 'Мясо и рыба', 'мяс кур курин филе фарш свин говяд индей колбас сосис сардел ветчин бекон рыб лосос селед кревет каркувк карков карчек лопатк шинк корейк окорок грудинк ребр вырезк mięs mies karkówk karkowk łopatk lopatk schab polędwic poledwic karczek kurczak filet mielon wieprz wołow indyk kiełbas kielbas parówk szynk boczek ryb łosoś losos śledź krewet kotlet makrel'],
   ['pieczywo', 'Хлеб и выпечка', 'хлеб батон булк багет лаваш выпечк круасс chleb bułk bulk bagiet rogal tortill'],
-  ['spozywcze', 'Бакалея', 'круп рис гречк макарон спагет мук сахар соль подсолн оливк уксус соус кетчуп майонез горчиц консерв фасол горох чай кофе специ перец молот хлопь овсян мёд мед варен kasz ryż ryz makaron mąk mak cukier sól sol olej oliw ocet sos ketchup majonez musztard fasol groch herbat kaw przypraw płatk platk owsian miód miod dżem dzem'],
+  ['spozywcze', 'Бакалея', 'круп рис гречк макарон спагет мук сахар соль подсолн оливк уксус соус кетчуп майонез горчиц консерв фасол горох чай кофе специ перец молот хлопь овсян мёд мед варен каш гречн перлов пшен манн kasz ryż ryz makaron mąk mak cukier sól sol olej oliw ocet sos ketchup majonez musztard fasol groch herbat kaw przypraw płatk platk owsian miód miod dżem dzem'],
   ['napoje', 'Напитки', 'вод сок газир пив вин лимонад кол напит woda wody sok piwo wino napój napoj cola'],
   ['mrozonki', 'Заморозка', 'морожен пельмен вареник заморож пицц lody mrożon mrozon pierog pizz'],
   ['slodycze', 'Сладкое и снеки', 'шокол конфет печень торт пирож чипс орех сухар вафл czekolad cukierk ciastk tort chips orzech wafl'],
   ['chemia', 'Бытовая химия', 'порош стирал мою моющ средств губк туалетн бумаг салфет пакет мусор фольг пергамент посудомо кондиционер proszek płyn plyn gąbk gabk papier toalet ręczni chusteczk worek work folia kapsułk kapsulk zmywark serwetk'],
-  ['higiena', 'Гигиена и аптека', 'шампун мыло зубн паст щётк щетк дезодор крем бритв прокладк тампон пластыр аптек лекарств витамин таблет szampon mydło mydlo past szczoteczk dezodorant krem maszynk podpask plaster lek witamin apteka'],
+  ['higiena', 'Гигиена и аптека', 'шампун мыло зубн паст щётк щетк ушн палоч ватн ватк гель душ мочалк патычк дезодор крем бритв прокладк тампон пластыр аптек лекарств витамин таблет szampon patyczk waciki wacik prysznic mydło mydlo past szczoteczk dezodorant krem maszynk podpask plaster lek witamin apteka'],
   ['zwierzeta', 'Для животных', 'корм кошач кот кош наполнит лоток собач karma kot kota żwirek zwirek pies psa'],
   ['ubrania', 'Одежда и обувь', 'куртк обув ботин кроссов сапог джинс брюк штан плать свитер шапк перчатк носк колгот футболк рубашк бельё белье пижам kurtk but trampk spodni sukien sweter czapk rękawic skarpet koszul bluz piżam'],
   ['remont', 'Дом и ремонт', 'лампоч батарейк инструмент сверл винт шуруп краск клей скотч удлинит розетк лампа żarówk bateri wkręt śrub farb klej taśm przedłuż'],
@@ -201,6 +202,15 @@ function schemat_(sila) {
   if (pr.getProperty('MIGRACJA_012') !== 'tak' && ust_('karty')) {
     try { paragonyKto_(); } catch (e) { dziennik_('migracja-012', '', 'wyjątek', String(e.message).slice(0, 300)); }
     pr.setProperty('MIGRACJA_012', 'tak');
+  }
+  // migracja 0.12.4: słownik działów dostał nowe słowa — otwarte zakupy z działem „inne” dostają dział jeszcze raz
+  if (pr.getProperty('MIGRACJA_0124') !== 'tak') {
+    try {
+      wiersze_('Pozycje').filter(o => !o.rodzic && o.status !== 'zrobione' && czyZakupy_(o.lista) && (!o.dzial || o.dzial === 'inne')).forEach(o => {
+        const d = dzialDla_(o.tytul); if (d && d !== 'inne') zmien_('Pozycje', o, { dzial: d });
+      });
+    } catch (e) { dziennik_('migracja-0124', '', 'wyjątek', String(e.message).slice(0, 300)); }
+    pr.setProperty('MIGRACJA_0124', 'tak');
   }
   pr.setProperty('SCHEMAT', SCHEMAT);
 }
