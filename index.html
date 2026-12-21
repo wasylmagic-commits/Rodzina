@@ -476,7 +476,7 @@
  * Przesuwanie palcem tylko między dolnymi zakładkami (jak w Serwis myjni, można wyłączyć w Настройки); na pozycjach list nigdy – kółka „сделано”, przyciski i menu „⋯”.
  * Zmiana widoczna od razu (optymistycznie), serwer dogania w tle; odświeżenie przy otwarciu, powrocie i przyciskiem.
  */
-const WERSJA_APLIKACJI = '0.13.0';
+const WERSJA_APLIKACJI = '0.13.1';
 let SZ = null;   // stan szybkiego dodawania na „Сегодня”: {tekst, stan: 'laduje'|'blad', blad}
 const LS = { get: k => { try { return localStorage.getItem('rodzina.' + k) || ''; } catch (e) { return ''; } }, set: (k, v) => { try { localStorage.setItem('rodzina.' + k, v); } catch (e) {} } };
 (function () {
@@ -902,7 +902,7 @@ function wListy() {
   if (!otwarte.length) h += '<div class="card"><div class="empty">' + (zak ? 'Всё куплено' : 'Здесь пусто') + '</div></div>';
   else if (zak) {
     const kolD = {}; (D.dzialy || []).forEach((d, i) => kolD[d[0]] = i);
-    const sortD = (a, b) => ((kolD[a.dzial || 'inne'] === undefined ? 99 : kolD[a.dzial || 'inne']) - (kolD[b.dzial || 'inne'] === undefined ? 99 : kolD[b.dzial || 'inne'])) || a.kolejnosc - b.kolejnosc;
+    const sortD = (a, b) => ((kolD[a.dzial || 'inne'] === undefined ? 99 : kolD[a.dzial || 'inne']) - (kolD[b.dzial || 'inne'] === undefined ? 99 : kolD[b.dzial || 'inne'])) || polka(a) - polka(b) || a.kolejnosc - b.kolejnosc;
     const pl = D.plan || {};
     if (SKLEP_F && !otwarte.some(o => pl[o.id] && pl[o.id].s === SKLEP_F)) SKLEP_F = '';
     if (!SKLEP_F) h += '<div class="card zkc">' + otwarte.slice().sort(sortD).map(o => wierszPoz(o)).join('') + '</div>';
@@ -932,6 +932,20 @@ function wListy() {
 function wybierzListe(id) { LISTA = id; LS.set('lista', id); render(); }
 let SKLEP_F = LS.get('sklepF') || '';   // '' = все, иначе название магазина из «Где что купить»
 let PLAN_LAD = 0;
+// półki wewnątrz działu: towary z jednej półki stoją na liście obok siebie (kolejność = kolejność półek)
+const POLKI = {
+  warzywa: ['яблок|груш|банан|апельсин|мандарин|лимон|виноград|клубник|ягод|авокадо|фрукт|jabł|banan|pomarańcz|cytryn', 'картош|картоф|морков|лук|чеснок|капуст|свекл|ziemniak|marchew|cebul', 'помидор|томат|огур|перец|салат|укроп|петруш|зелен|кабач|баклаж|pomidor|ogór|sałat', 'гриб|шампиньон|pieczark'],
+  nabial: ['молок|кефир|ряжен|mleko|kefir', 'йогурт|сметан|сливк|jogurt|śmietan', 'сыр|творог|ser|twaróg', 'масло|masło', 'яйц|яиц|jaj'],
+  mieso: ['кур|курин|индей|филе|kurczak|indyk', 'свин|говяд|фарш|каркувк|карков|лопатк|шинк|ребр|грудинк|schab|mielon', 'колбас|сосис|сардел|ветчин|бекон|kiełbas|parówk|szynk|boczek', 'рыб|лосос|селед|кревет|ryb|łosoś|śledź'],
+  spozywcze: ['круп|рис|гречк|макарон|спагет|каш|перлов|пшен|манн|хлопь|овсян|makaron|ryż|kasz|płatk', 'мук|сахар|соль|mąk|cukier|sól', 'подсолн|оливк|уксус|соус|кетчуп|майонез|горчиц|специ|olej|oliw|sos|ketchup|majonez', 'консерв|фасол|горох|варен|мед|мёд|dżem|miód', 'чай|кофе|herbat|kaw'],
+  chemia: ['порош|стирал|кондицио|proszek|kapsuł', 'посудомо|таблетки для посуд|губк|zmywark|gąbk', 'моющ|средств|мою|płyn', 'туалетн|бумаг|бумажн|салфет|papier|ręczni|chusteczk|serwetk', 'мусор|пакет|фольг|пергамент|worek|work|folia'],
+  higiena: ['шампун|бальзам|гель|мыло|мочалк|szampon|mydł|balsam|prysznic', 'зубн|щётк|щетк|паст|szczoteczk|past', 'дезодор|бритв|крем|dezodorant|maszynk|krem', 'ушн|палоч|ватн|ватк|прокладк|тампон|patyczk|wacik|podpask|tampon']
+};
+function polka(o) {
+  const g = POLKI[o.dzial] || [], t = ' ' + String(o.tytul || '').toLowerCase();
+  const i = g.findIndex(w => new RegExp('[^a-zа-яёąćęłńóśźż](?:' + w + ')').test(t));
+  return i < 0 ? g.length : i;
+}
 // типы покупок: группы отделов (тип считается сам по отделу, правится сменой отдела в окне пункта)
 const TYPY = [['prod', 'Продукты', ['warzywa', 'nabial', 'mieso', 'pieczywo', 'spozywcze', 'napoje', 'mrozonki', 'slodycze']],
   ['apteka', 'Аптека и здоровье', ['apteka']], ['higiena', 'Гигиена и косметика', ['higiena']], ['chemia', 'Бытовая химия', ['chemia']], ['zwierzeta', 'Для животных', ['zwierzeta']], ['ubrania', 'Одежда и обувь', ['ubrania']], ['remont', 'Дом и ремонт', ['remont']]];
