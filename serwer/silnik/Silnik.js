@@ -1,5 +1,6 @@
 /* =====================================================================
  * RODZINA — SILNIK aplikacji rodzinnej — v0.12.0, 21.12.2026
+ * 0.12.1: import paragonów z plików: Claude pracuje bez blokady arkusza (blokada tylko na zapis), co15 i „Загрузить чеки” nie blokują już reszty aplikacji („Тайм-аут блокировки”).
  * 0.12.0: „Котёл” — wspólny budżet rodziców: pozycje stałe (suma), udziały w procentach, dzień wypłaty każdego, kto trzyma konto, termin (np. czynsz do 5.); wpłaty na miesiąc docelowy (arkusz Wplaty), przypomnienia w dniu wypłaty i co 3 dni do wpłaty, co 3 miesiące „пересмотрите проценты”; paragony z pliku: kto kupił po numerze karty lojalnościowej (ustawienie karty: końcówka:id).
  * 0.10.1: kalendarz widzi rok do przodu i 5 tygodni wstecz (siatka miesiąca w aplikacji); wydarzenia-wizyty (spr_/wiz_) widzi tylko ten, kogo dotyczą, i rodzice dziecka.
  * 0.10.0: „sprawy” (wydarzenia): jedna sprawa = wizyta/operacja/zdarzenie z JEDNĄ datą, statusem, adresem, telefonem i długą notatką (do ~40 tys. znaków) oraz dowolną liczbą podpiętych dokumentów (kolumna Dokumenty.sprawa); jedno przypomnienie (wydarzenie spr_<id>); długa notatka także przy zwykłym dokumencie.
@@ -29,7 +30,7 @@
  * ===================================================================== */
 
 const TZ = 'Europe/Warsaw';
-const WERSJA = '0.12.0';
+const WERSJA = '0.12.1';
 const SCHEMAT = '13';
 
 const ARKUSZE = {
@@ -257,7 +258,7 @@ function obsluzZapytanie_(e) {
     if (!ja) throw new Error('Неверный ключ');
     const f = API[p.api];
     if (!f) throw new Error('Неизвестное действие');
-    if (p.api === 'cenaSzukaj' || p.api === 'paragonAnaliza' || p.api === 'planSzukaj') {   // długie wywołania Claude, nic nie zapisują w arkuszach — bez blokady, żeby nie wstrzymywać reszty
+    if (p.api === 'cenaSzukaj' || p.api === 'paragonAnaliza' || p.api === 'planSzukaj' || p.api === 'paragonyTeraz') {   // długie wywołania Claude, nic nie zapisują w arkuszach — bez blokady, żeby nie wstrzymywać reszty
       schemat_(); wynik = { ok: true, wynik: f(ja, p) };
     } else {
       const lock = LockService.getScriptLock();
@@ -1176,13 +1177,13 @@ function co15_() {
     przypomnienia_();
     przypomnieniaPozycji_();
     try { wejscie_(3); } catch (e) {}
-    try { paragony_(6); } catch (e) {}
     try { budzetPrzypomnienia_(); } catch (e) { dziennik_('budzet', '', 'wyjątek', String(e.message).slice(0, 300)); }
     const pr = PropertiesService.getScriptProperties(), dz = dzien_(), g = godz_();
     if (g >= ust_('poranek') && g < '12:00' && pr.getProperty('poranek') !== dz) { pr.setProperty('poranek', dz); podsumowanie_('poranek'); }
     if (g >= ust_('wieczor') && g < '23:00' && pr.getProperty('wieczor') !== dz) { pr.setProperty('wieczor', dz); podsumowanie_('wieczor'); }
     if (g >= '23:30' && pr.getProperty('noc') !== dz) { pr.setProperty('noc', dz); noc_(); }
   } finally { lock.releaseLock(); }
+  try { paragony_(6); } catch (e) { dziennik_('paragon-json', '', 'wyjątek co15', String(e.message).slice(0, 300)); }   // 0.12.1: poza blokadą (Claude bywa wolny)
 }
 
 // przypomnienia o wydarzeniach — przypięte do godziny, idą od razu (także w ciszy nocnej: godzinę wybrali sami)
@@ -1421,32 +1422,47 @@ function nazwyOgolne_(nazwy) {
   } catch (e) { dziennik_('paragon-json', '', 'wyjątek', e.message); return awaryjnie(); }
 }
 
-// przerabia do `limit` nowych plików .json z „Paragony”; zwraca { ile, bledy }. Wczytany plik dostaje opis „rodzina:wczytany”
+// przerabia do `limit` nowych plików .json z „Paragony”; zwraca { ile, bledy, zostalo }. Wczytany plik dostaje opis „rodzina:wczytany”
+// 0.12.1: Claude (nazwy ogólne) pracuje BEZ blokady arkusza — blokada tylko na krótki zapis; wołać poza blokadą (co15_ po zwolnieniu, API bez blokady)
 function paragony_(limit) {
   const admin = wiersze_('Ludzie').filter(o => o.id === adminId_())[0];
   if (!admin) return { ile: 0, bledy: 0 };
-  const znane = {}; wiersze_('Wydatki').forEach(o => znane[String(o.id)] = 1);
+  const znane0 = {}; wiersze_('Wydatki').forEach(o => znane0[String(o.id)] = 1);
   const it = folderParagony_().getFiles();
-  let ile = 0, bledy = 0, zostalo = 0;
+  let bledy = 0, zostalo = 0;
+  const gotowe = [];
   while (it.hasNext()) {
     const plik = it.next();
     if (String(plik.getDescription() || '').indexOf('rodzina:') === 0) continue;
-    if (ile + bledy >= limit) { zostalo++; continue; }
+    if (gotowe.length + bledy >= limit) { zostalo++; continue; }
     const nazwa = plik.getName(), id = 'par_' + nazwa.replace(/\.[^.]+$/, '').replace(/[^\w-]/g, '').slice(0, 40);
     if (!/\.json$/i.test(nazwa)) { plik.setDescription('rodzina:nieobslugiwany'); continue; }
-    if (znane[id]) { plik.setDescription('rodzina:wczytany'); continue; }
+    if (znane0[id]) { plik.setDescription('rodzina:wczytany'); continue; }
     try {
       const p = paragonZJson_(plik.getBlob().getDataAsString('UTF-8'));
-      const ogolne = nazwyOgolne_(p.pozycje.map(x => x.nazwa));
-      const kat = /rossmann|hebe/i.test(p.sklep) ? 'zdrowie' : 'jedzenie';
-      dodaj_('Wydatki', { id: id, data: p.data, kwota: p.suma.toFixed(2), kategoria: kat, sklep: p.sklep, opis: ('Чек из файла, ' + p.pozycje.length + ' поз. ' + p.uwaga).trim().slice(0, 200), kto: ktoZKarty_(p.karta) || admin.id, zrodlo: 'paragon', czas: teraz_() });
-      p.pozycje.forEach((x, i) => { const produkt = ogolne[i]; if (produkt) dodaj_('Ceny', { id: id_(), produkt: produkt, nazwa: x.nazwa.slice(0, 80), sklep: p.sklep, cena: x.cena.toFixed(2), data: p.data, wydatek: id }); });
-      znane[id] = 1; plik.setDescription('rodzina:wczytany'); ile++;
+      gotowe.push({ plik: plik, id: id, p: p, ogolne: nazwyOgolne_(p.pozycje.map(x => x.nazwa)) });
     } catch (e) {
       bledy++; plik.setDescription('rodzina:blad ' + String(e.message).slice(0, 80));
       dziennik_('paragon-json', nazwa, 'wyjątek', String(e.message).slice(0, 300));
     }
   }
+  if (!gotowe.length) return { ile: 0, bledy: bledy, zostalo: zostalo };
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  let ile = 0;
+  try {
+    const znane = {}; wiersze_('Wydatki').forEach(o => znane[String(o.id)] = 1);   // drugi raz: mógł wczytać równoległy przebieg
+    gotowe.forEach(g => {
+      const p = g.p;
+      if (!znane[g.id]) {
+        const kat = /rossmann|hebe/i.test(p.sklep) ? 'zdrowie' : 'jedzenie';
+        dodaj_('Wydatki', { id: g.id, data: p.data, kwota: p.suma.toFixed(2), kategoria: kat, sklep: p.sklep, opis: ('Чек из файла, ' + p.pozycje.length + ' поз. ' + p.uwaga).trim().slice(0, 200), kto: ktoZKarty_(p.karta) || admin.id, zrodlo: 'paragon', czas: teraz_() });
+        p.pozycje.forEach((x, i) => { const produkt = g.ogolne[i]; if (produkt) dodaj_('Ceny', { id: id_(), produkt: produkt, nazwa: x.nazwa.slice(0, 80), sklep: p.sklep, cena: x.cena.toFixed(2), data: p.data, wydatek: g.id }); });
+        znane[g.id] = 1; ile++;
+      }
+      g.plik.setDescription('rodzina:wczytany');
+    });
+  } finally { lock.releaseLock(); }
   return { ile: ile, bledy: bledy, zostalo: zostalo };
 }
 

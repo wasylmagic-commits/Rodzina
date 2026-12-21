@@ -476,7 +476,7 @@
  * Przesuwanie palcem tylko między dolnymi zakładkami (jak w Serwis myjni, można wyłączyć w Настройки); na pozycjach list nigdy – kółka „сделано”, przyciski i menu „⋯”.
  * Zmiana widoczna od razu (optymistycznie), serwer dogania w tle; odświeżenie przy otwarciu, powrocie i przyciskiem.
  */
-const WERSJA_APLIKACJI = '0.12.0';
+const WERSJA_APLIKACJI = '0.12.1';
 let SZ = null;   // stan szybkiego dodawania na „Сегодня”: {tekst, stan: 'laduje'|'blad', blad}
 const LS = { get: k => { try { return localStorage.getItem('rodzina.' + k) || ''; } catch (e) { return ''; } }, set: (k, v) => { try { localStorage.setItem('rodzina.' + k, v); } catch (e) {} } };
 (function () {
@@ -660,8 +660,16 @@ function render() {
   pwOdswiez();
   const pod = TAB === 'dzis' ? new Date().toLocaleDateString('ru-RU', { weekday: 'long', day: 'numeric', month: 'long' }) : (D.rodzina && D.rodzina.nazwa) || 'Семья';
   const lt = PODSTR || TAB === 'sos' ? '' : '<div class="lt"><small>' + esc(pod) + '</small><h1>' + esc(tytul) + '</h1></div>';
+  // 0.12.1: przerysowanie (np. po odświeżeniu z serwera) nie może zabrać fokusu ani tekstu z pola, w którym ktoś właśnie pisze
+  const ae = document.activeElement, pisze = ae && m.contains(ae) && /^(INPUT|TEXTAREA)$/.test(ae.tagName) && ae.type !== 'checkbox' && ae.type !== 'radio' ? { id: ae.id, idx: Array.prototype.indexOf.call(m.querySelectorAll('input,textarea'), ae), v: ae.value, a: ae.selectionStart, b: ae.selectionEnd } : null;
   m.classList.remove('anim');
   m.innerHTML = lt + ({ dzis: wDzis, kal: wKal, listy: wListy, dok: window.wDok, sos: window.wSos, wiecej: wWiecej }[TAB] || wDzis)();
+  if (pisze && !ANIM) {
+    const n = (pisze.id && document.getElementById(pisze.id)) || m.querySelectorAll('input,textarea')[pisze.idx];
+    if (n) {
+      try { if (n.value !== pisze.v) n.value = pisze.v; n.focus({ preventScroll: true }); if (pisze.a != null) n.setSelectionRange(pisze.a, pisze.b); } catch (e) {}
+    }
+  }
   if (ANIM) { void m.offsetWidth; m.classList.add('anim'); }
   ANIM = false; NOWE.clear();
 }
