@@ -31,8 +31,8 @@
  * ===================================================================== */
 
 const TZ = 'Europe/Warsaw';
-const WERSJA = '0.12.4';
-const SCHEMAT = '13';
+const WERSJA = '0.13.0';
+const SCHEMAT = '14';
 
 const ARKUSZE = {
   Ludzie:        ['id', 'imie', 'rola', 'klucz', 'push', 'cisza_od', 'cisza_do', 'nazwisko', 'telefon', 'adres', 'prawo_jazdy'],
@@ -110,12 +110,13 @@ const DZIALY = [
   ['nabial', 'Молочное и яйца', 'молок кефир сметан творог сыр йогурт ряжен масло сливоч сливк яйц яиц mleko mleka kefir śmietan twaróg twarog ser jogurt masło maslo jaj śmietank'],
   ['mieso', 'Мясо и рыба', 'мяс кур курин филе фарш свин говяд индей колбас сосис сардел ветчин бекон рыб лосос селед кревет каркувк карков карчек лопатк шинк корейк окорок грудинк ребр вырезк mięs mies karkówk karkowk łopatk lopatk schab polędwic poledwic karczek kurczak filet mielon wieprz wołow indyk kiełbas kielbas parówk szynk boczek ryb łosoś losos śledź krewet kotlet makrel'],
   ['pieczywo', 'Хлеб и выпечка', 'хлеб батон булк багет лаваш выпечк круасс chleb bułk bulk bagiet rogal tortill'],
-  ['spozywcze', 'Бакалея', 'круп рис гречк макарон спагет мук сахар соль подсолн оливк уксус соус кетчуп майонез горчиц консерв фасол горох чай кофе специ перец молот хлопь овсян мёд мед варен каш гречн перлов пшен манн kasz ryż ryz makaron mąk mak cukier sól sol olej oliw ocet sos ketchup majonez musztard fasol groch herbat kaw przypraw płatk platk owsian miód miod dżem dzem'],
+  ['spozywcze', 'Бакалея', 'круп рис гречк макарон спагет мук сахар соль подсолн оливк уксус соус кетчуп майонез горчиц консерв фасол горох томатн чай кофе специ перец молот хлопь овсян мёд мед варен каш гречн перлов пшен манн kasz ryż ryz makaron mąk mak cukier sól sol olej oliw ocet sos ketchup majonez musztard fasol groch herbat kaw przypraw płatk platk owsian miód miod dżem dzem'],
   ['napoje', 'Напитки', 'вод сок газир пив вин лимонад кол напит woda wody sok piwo wino napój napoj cola'],
   ['mrozonki', 'Заморозка', 'морожен пельмен вареник заморож пицц lody mrożon mrozon pierog pizz'],
   ['slodycze', 'Сладкое и снеки', 'шокол конфет печень торт пирож чипс орех сухар вафл czekolad cukierk ciastk tort chips orzech wafl'],
   ['chemia', 'Бытовая химия', 'порош стирал мою моющ средств губк туалетн бумаг салфет пакет мусор фольг пергамент посудомо кондиционер proszek płyn plyn gąbk gabk papier toalet ręczni chusteczk worek work folia kapsułk kapsulk zmywark serwetk'],
-  ['higiena', 'Гигиена и аптека', 'шампун мыло зубн паст щётк щетк ушн палоч ватн ватк гель душ мочалк патычк дезодор крем бритв прокладк тампон пластыр аптек лекарств витамин таблет szampon patyczk waciki wacik prysznic mydło mydlo past szczoteczk dezodorant krem maszynk podpask plaster lek witamin apteka'],
+  ['higiena', 'Гигиена и косметика', 'шампун мыло зубн паст щётк щетк ушн палоч ватн ватк гель душ мочалк патычк дезодор крем бритв прокладк тампон бальзам косметик szampon patyczk waciki wacik prysznic mydło mydlo past szczoteczk dezodorant krem maszynk podpask tampon balsam kosmetyk'],
+  ['apteka', 'Аптека и здоровье', 'аптек лекарств витамин таблет пластыр бинт мазь капл градусник ибупрофен парацетамол нурофен пробиотик аспирин apteka aptek aspiryn lek witamin tabletk plaster bandaż bandaz maść masc krople ibuprofen paracetamol nurofen probiotyk termometr'],
   ['zwierzeta', 'Для животных', 'корм кошач кот кош наполнит лоток собач karma kot kota żwirek zwirek pies psa'],
   ['ubrania', 'Одежда и обувь', 'куртк обув ботин кроссов сапог джинс брюк штан плать свитер шапк перчатк носк колгот футболк рубашк бельё белье пижам kurtk but trampk spodni sukien sweter czapk rękawic skarpet koszul bluz piżam'],
   ['remont', 'Дом и ремонт', 'лампоч батарейк инструмент сверл винт шуруп краск клей скотч удлинит розетк лампа żarówk bateri wkręt śrub farb klej taśm przedłuż'],
@@ -124,7 +125,7 @@ const DZIALY = [
 
 // sklepy: [id, nazwa, działy (po przecinku) — do których sklep jest domyślny]; lista żyje w arkuszu Sklepy, tu tylko start
 const SKLEPY_START = [
-  ['biedronka', 'Biedronka', 'warzywa,nabial,mieso,pieczywo,spozywcze,napoje,mrozonki,slodycze,chemia,higiena,zwierzeta', 1],
+  ['biedronka', 'Biedronka', 'warzywa,nabial,mieso,pieczywo,spozywcze,napoje,mrozonki,slodycze,chemia,higiena,apteka,zwierzeta', 1],
   ['odziez', 'Одежда (Galeria)', 'ubrania', 2],
   ['budowlany', 'Стройка / Castorama', 'remont', 3],
   ['inny', 'Другой магазин', '', 4]
@@ -211,6 +212,16 @@ function schemat_(sila) {
       });
     } catch (e) { dziennik_('migracja-0124', '', 'wyjątek', String(e.message).slice(0, 300)); }
     pr.setProperty('MIGRACJA_0124', 'tak');
+  }
+  // migracja 0.13: „Гигиена и аптека” rozdzielona — apteka osobno; otwarte zakupy i nauczone nazwy przeliczone po słowach
+  if (pr.getProperty('MIGRACJA_013') !== 'tak') {
+    try {
+      wiersze_('Dzialy').filter(o => o.dzial === 'higiena' && dzialZeSlow_(o.nazwa) === 'apteka').forEach(o => zmien_('Dzialy', o, { dzial: 'apteka' }));
+      wiersze_('Pozycje').filter(o => !o.rodzic && o.status !== 'zrobione' && czyZakupy_(o.lista) && ['higiena', 'inne', ''].indexOf(String(o.dzial || '')) >= 0).forEach(o => {
+        const d = dzialDla_(o.tytul); if (d !== 'inne' && d !== o.dzial) zmien_('Pozycje', o, { dzial: d });
+      });
+    } catch (e) { dziennik_('migracja-013', '', 'wyjątek', String(e.message).slice(0, 300)); }
+    pr.setProperty('MIGRACJA_013', 'tak');
   }
   pr.setProperty('SCHEMAT', SCHEMAT);
 }
@@ -997,6 +1008,10 @@ function dzialDla_(nazwa) {
   if (sl) return String(sl.dzial);
   const nauczone = wiersze_('Dzialy').filter(o => o.nazwa === n)[0];
   if (nauczone) return String(nauczone.dzial);
+  return dzialZeSlow_(nazwa);
+}
+function dzialZeSlow_(nazwa) {
+  const n = norm_(nazwa);
   // wygrywa najdłuższy pasujący początek słowa („масло подсолнечное” → бакалея, „масло сливочное” → молочное)
   const slowa = n.split(/[^a-zа-яąćęłńóśźż0-9]+/i).filter(Boolean);
   let naj = 'inne', dl = 0;
