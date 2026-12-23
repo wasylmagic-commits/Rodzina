@@ -476,7 +476,7 @@
  * Przesuwanie palcem tylko między dolnymi zakładkami (jak w Serwis myjni, można wyłączyć w Настройки); na pozycjach list nigdy – kółka „сделано”, przyciski i menu „⋯”.
  * Zmiana widoczna od razu (optymistycznie), serwer dogania w tle; odświeżenie przy otwarciu, powrocie i przyciskiem.
  */
-const WERSJA_APLIKACJI = '0.14.0';
+const WERSJA_APLIKACJI = '0.14.1';
 let SZ = null;   // stan szybkiego dodawania na „Сегодня”: {tekst, stan: 'laduje'|'blad', blad}
 const LS = { get: k => { try { return localStorage.getItem('rodzina.' + k) || ''; } catch (e) { return ''; } }, set: (k, v) => { try { localStorage.setItem('rodzina.' + k, v); } catch (e) {} } };
 (function () {
@@ -687,7 +687,7 @@ function wDzis() {
     h += '<div class="card"><button class="btn jade" onclick="jade()">' + I('car') + ' Еду домой</button>' +
       '<div class="seg" style="margin:12px 0 0">' + [0, 20, 40, 60].map(m => '<button class="' + (JADE_MIN === m ? 'on' : '') + '" onclick="JADE_MIN=' + m + ';render()">' + (m ? m + ' мин' : 'без времени') + '</button>').join('') + '</div></div>';
   }
-  if (D.wydatkiOk && window.wydFoto) h += '<label class="btn szer" style="min-height:60px;font-size:18px;margin-bottom:14px"><input type="file" accept="image/*" capture="environment" hidden onchange="wydFoto(this)">' + I('camera', 1) + ' Сфотографировать чек</label>';
+  if (D.wydatkiOk && window.wydFoto) h += '<div class="szybko" style="gap:10px"><label class="btn" style="flex:1;min-width:0;min-height:60px;font-size:18px;padding:0 12px"><input type="file" accept="image/*" capture="environment" hidden onchange="wydFoto(this)">' + I('camera', 1) + ' Фото чека</label>' + przyciskPliku(60) + '</div>';
   if (window.budzetKarta) h += budzetKarta();
   if (window.drogaKarta) h += drogaKarta();
   if (window.dokKarta) h += dokKarta();
@@ -970,7 +970,7 @@ function panelPlanu(otw) {
   if (SKLEP_F && !g[SKLEP_F]) SKLEP_F = '';
   let h = '<div class="szybko" style="gap:10px;margin-bottom:10px"><button class="btn2" style="flex:1;min-height:46px"' + (PLAN_LAD ? ' disabled' : '') + ' onclick="planSzukaj()">' + I('spark', 1) +
     (PLAN_LAD ? ' Ищу…' : klucze.length ? ' Обновить цены' : ' Где что купить') + '</button>' +
-    (D.wydatkiOk && window.wydFoto ? '<label class="btn" style="flex:1;min-height:46px"><input type="file" accept="image/*" capture="environment" hidden onchange="wydFoto(this)">' + I('camera', 1) + ' Фото чека</label>' : '') + '</div>';
+    (D.wydatkiOk && window.wydFoto ? '<label class="btn" style="flex:1;min-height:46px"><input type="file" accept="image/*" capture="environment" hidden onchange="wydFoto(this)">' + I('camera', 1) + ' Фото чека</label>' + przyciskPliku(46, true) : '') + '</div>';
   if (PLAN_LAD) h += '<div class="mute plm" style="margin:-4px 0 10px">Ищу акции и цены, до минуты…</div>';
   if (!klucze.length) return h;
   const brak = otw.filter(o => !pl[o.id]).length;

@@ -27,8 +27,7 @@
     h += '<div class="seg" style="justify-content:space-between"><button style="flex:0 0 56px" onclick="wydMies(-1)" aria-label="Раньше">' + I('back', 1) + '</button><button class="on" style="flex:1 1 auto;white-space:nowrap">' + esc(miesNazwa(WYD.mies)) + '</button>' +
       '<button style="flex:0 0 56px" onclick="wydMies(1)" aria-label="Позже"' + (WYD.mies >= D.dzis.slice(0, 7) ? ' disabled style="opacity:.3"' : '') + '><span style="display:inline-block;transform:scaleX(-1)">' + I('back', 1) + '</span></button></div>';
     h += '<div class="szybko" style="gap:10px"><label class="btn" style="flex:1"><input type="file" accept="image/*" capture="environment" hidden onchange="wydFoto(this)">' + I('camera', 1) + ' Фото чека</label>' +
-      '<button class="btn2" style="min-height:46px" onclick="wydForma()">' + I('plus', 1) + ' Вручную</button></div>';
-    if (serwerPdf()) h += '<label class="btn2 szer" style="margin:10px 0 0;display:flex;justify-content:center;align-items:center;gap:6px;min-height:46px"><input type="file" accept="application/pdf,image/*" hidden onchange="wydPlik(this)">' + I('note', 1) + ' Чек файлом (PDF)</label>';
+      '<button class="btn2" style="min-height:46px" onclick="wydForma()">' + I('plus', 1) + ' Вручную</button>' + przyciskPliku(46, true) + '</div>';
     if (D.ja.admin) h += '<button class="btn2 szer" style="margin:10px 0 0" onclick="paragonyTeraz()">' + I('note', 1) + 'Загрузить чеки из папки Paragony</button>';
     if (WYD.blad) return h + '<div class="card"><h3>' + I('alert', 1) + 'Не получилось</h3><div class="mute">' + esc(WYD.blad) + '</div><button class="btn2 szer" style="margin-top:10px" onclick="wydOdswiez()">Повторить</button></div>';
     const d = WYD.dane;
@@ -63,6 +62,8 @@
   const serwerPdf = () => { const v = String(D.wersja || '0.0').split('.').map(Number); return v[0] > 0 || v[1] >= 14; };
   const b64Pliku = f => new Promise((ok, zle) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1]); r.onerror = () => zle(new Error('Не получилось открыть файл')); r.readAsDataURL(f); });
   window.wydPlikMozna = () => serwerPdf();
+  // кнопка «Файл» рядом с «Фото чека» (Сегодня, Списки, Траты)
+  window.przyciskPliku = (h, ikona) => serwerPdf() ? '<label class="btn2" aria-label="Загрузить чек файлом" style="flex:0 0 auto;min-height:' + h + 'px;' + (ikona ? 'width:' + h + 'px;padding:0' : 'padding:0 14px') + ';justify-content:center"><input type="file" accept="application/pdf,image/*" hidden onchange="wydPlik(this)">' + I('upload', 1) + (ikona ? '' : ' Файл') + '</label>' : '';
   window.wydPlik = function (inp) { const f = inp.files && inp.files[0]; inp.value = ''; if (f) wydCzytaj(f); };
   window.wydFoto = function (inp) { const f = inp.files && inp.files[0]; inp.value = ''; if (f) wydCzytaj(f); };
   window.wydCzytaj = async function (f) {
