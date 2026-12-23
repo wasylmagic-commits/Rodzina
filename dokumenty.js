@@ -485,7 +485,15 @@
     } catch (e) {}
     if (!pliki.length) return;
     let proby = 0;
-    const start = () => { if (D && D.kategorie) { go('dok'); dokZdjecia({ files: pliki, value: '' }, 0, true); } else if (++proby < 40) setTimeout(start, 400); };
+    const jakoDok = () => { go('dok'); dokZdjecia({ files: pliki, value: '' }, 0, true); };
+    const start = () => {
+      if (!(D && D.kategorie)) { if (++proby < 40) setTimeout(start, 400); return; }
+      // один файл у родителя: спросить, чек это или документ
+      if (pliki.length !== 1 || !D.wydatkiOk || !window.wydPlikMozna || !wydPlikMozna()) return jakoDok();
+      ark('<h4>Что это?</h4><div class="mute" style="margin-bottom:12px">' + esc(pliki[0].name) + '</div><div class="ab"><button class="btn" id="udCzek">Чек → Траты</button><button class="btn2" id="udDok">Документ</button></div>');
+      document.getElementById('udCzek').onclick = () => { arkZamknij(); go('wiecej'); wydOtworz(); setTimeout(() => wydCzytaj(pliki[0]), 350); };
+      document.getElementById('udDok').onclick = () => { arkZamknij(); setTimeout(jakoDok, 350); };
+    };
     start();
   };
   window.addEventListener('load', () => setTimeout(window.dokUdostWczytaj, 500));

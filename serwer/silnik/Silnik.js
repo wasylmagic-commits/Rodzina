@@ -1,5 +1,6 @@
 /* =====================================================================
- * RODZINA — SILNIK aplikacji rodzinnej — v0.12.0, 21.12.2026
+ * RODZINA — SILNIK aplikacji rodzinnej — v0.14.0, 23.12.2026
+ * 0.14.0: paragon elektroniczny (PDF) przez „Чек файлом”; dłuższa odpowiedź Claude (długie paragony); towary za grosze (punkty lojalnościowe) nie wchodzą do statystyki cen.
  * 0.12.4: więcej słów w działach (kasza, karkówka, łopatka, szynka, patyczki, żel pod prysznic…) + jednorazowe ponowne przydzielenie otwartych zakupów z działu „inne”.
  * 0.12.1: import paragonów z plików: Claude pracuje bez blokady arkusza (blokada tylko na zapis), co15 i „Загрузить чеки” nie blokują już reszty aplikacji („Тайм-аут блокировки”).
  * 0.12.0: „Котёл” — wspólny budżet rodziców: pozycje stałe (suma), udziały w procentach, dzień wypłaty każdego, kto trzyma konto, termin (np. czynsz do 5.); wpłaty na miesiąc docelowy (arkusz Wplaty), przypomnienia w dniu wypłaty i co 3 dni do wpłaty, co 3 miesiące „пересмотрите проценты”; paragony z pliku: kto kupił po numerze karty lojalnościowej (ustawienie karty: końcówka:id).
@@ -31,7 +32,7 @@
  * ===================================================================== */
 
 const TZ = 'Europe/Warsaw';
-const WERSJA = '0.13.0';
+const WERSJA = '0.14.0';
 const SCHEMAT = '14';
 
 const ARKUSZE = {
@@ -1330,7 +1331,7 @@ function wydatkiMiesiac_(mies) {
 
 // analityka z paragonów: najczęstsze zakupy miesiąca i produkty, które w różnych sklepach kosztują różnie (90 dni, ostatnia cena w każdym sklepie)
 function analizaCen_(mies) {
-  const ceny = wiersze_('Ceny').map(c => ({ p: String(c.produkt), s: String(c.sklep || '—'), c: liczba_(c.cena), d: tekstDaty_(c.data).slice(0, 10) })).filter(c => c.p && c.c > 0);
+  const ceny = wiersze_('Ceny').map(c => ({ p: String(c.produkt), s: String(c.sklep || '—'), c: liczba_(c.cena), d: tekstDaty_(c.data).slice(0, 10) })).filter(c => c.p && c.c >= 0.05);
   const top = {}; ceny.filter(c => c.d.slice(0, 7) === mies).forEach(c => { top[c.p] = top[c.p] || [0, 0]; top[c.p][0] += c.c; top[c.p][1]++; });
   const najczestsze = Object.keys(top).map(k => [k, Math.round(top[k][0] * 100) / 100, top[k][1]]).sort((a, b) => b[1] - a[1]).slice(0, 8);
   const od = dzien_(plusDni_(-90)), poProd = {};
@@ -1344,7 +1345,7 @@ function analizaCen_(mies) {
 function cenyDlaPozycji_(poz) {
   const otwarte = poz.filter(o => !o.rodzic && o.status !== 'zrobione' && czyZakupy_(o.lista));
   if (!otwarte.length) return {};
-  const ceny = wiersze_('Ceny').map(c => ({ p: String(c.produkt), s: String(c.sklep), c: liczba_(c.cena), d: tekstDaty_(c.data).slice(0, 10) })).filter(c => c.p && c.c > 0);
+  const ceny = wiersze_('Ceny').map(c => ({ p: String(c.produkt), s: String(c.sklep), c: liczba_(c.cena), d: tekstDaty_(c.data).slice(0, 10) })).filter(c => c.p && c.c >= 0.05);
   if (!ceny.length) return {};
   const od = dzien_(plusDni_(-90)), wynik = {};
   otwarte.forEach(o => {
@@ -1359,11 +1360,12 @@ function cenyDlaPozycji_(poz) {
   return wynik;
 }
 
-// paragon (zdjęcie JPEG) → Claude → { sklep, data, suma, kategoria, pozycje:[{nazwa, produkt, cena}] }; nic nie zapisuje
+// paragon (zdjęcie JPEG albo plik PDF) → Claude → { sklep, data, suma, kategoria, pozycje:[{nazwa, produkt, cena}] }; nic nie zapisuje
 function paragonAnaliza_(p) {
   const key = PropertiesService.getScriptProperties().getProperty('CLAUDE_KEY');
   if (!key) throw new Error('Нет CLAUDE_KEY — чек читать некому');
-  if (!p.b64) throw new Error('Нет фото чека');
+  if (!p.b64) throw new Error('Нет фото или файла чека');
+  const pdf = p.mime === 'application/pdf';
   const sklepy = wiersze_('Sklepy').map(x => x.nazwa).join(', ');
   const sys = 'Ты читаешь кассовый чек (Польша). Сегодня ' + dzien_() + '. Известные магазины семьи: ' + sklepy + '. ' +
     'Ответь ТОЛЬКО JSON: {"sklep":"название магазина как на чеке, коротко (Biedronka, Lidl, Kaufland, Zara…)","data":"YYYY-MM-DD","suma":число (итого к оплате, SUMA PLN),' +
@@ -1371,8 +1373,8 @@ function paragonAnaliza_(p) {
     'Скидки (rabat) вычитай из цены своей строки. Не выдумывай позиции: если что-то нечитаемо, пропусти её. Числа с точкой.';
   const r = UrlFetchApp.fetch('https://api.anthropic.com/v1/messages', {
     method: 'post', contentType: 'application/json', muteHttpExceptions: true, headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01' },
-    payload: JSON.stringify({ model: ust_('model') || 'claude-haiku-5-5', max_tokens: 2500, system: sys, messages: [{ role: 'user', content: [
-      { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: String(p.b64) } }, { type: 'text', text: 'Прочитай чек.' }] }] })
+    payload: JSON.stringify({ model: ust_('model') || 'claude-haiku-5-5', max_tokens: 8000, system: sys, messages: [{ role: 'user', content: [
+      { type: pdf ? 'document' : 'image', source: { type: 'base64', media_type: pdf ? 'application/pdf' : 'image/jpeg', data: String(p.b64) } }, { type: 'text', text: 'Прочитай чек.' }] }] })
   });
   const kod = r.getResponseCode();
   dziennik_('paragon', '', 'HTTP ' + kod, r.getContentText().slice(0, 1400));
@@ -1639,7 +1641,7 @@ function planDla_(poz) {
 
 // ostatnia cena z paragonów w każdym sklepie (90 dni): { idPozycji: [ {s, c, d} ] }
 function historiaPoSklepach_(otwarte) {
-  const ceny = wiersze_('Ceny').map(c => ({ p: String(c.produkt), s: sklepKanon_(c.sklep), c: liczba_(c.cena), d: tekstDaty_(c.data).slice(0, 10) })).filter(c => c.p && c.s && c.c > 0);
+  const ceny = wiersze_('Ceny').map(c => ({ p: String(c.produkt), s: sklepKanon_(c.sklep), c: liczba_(c.cena), d: tekstDaty_(c.data).slice(0, 10) })).filter(c => c.p && c.s && c.c >= 0.05);
   const od = dzien_(plusDni_(-90)), wynik = {};
   otwarte.forEach(o => {
     const n = norm_(o.tytul); if (!n) return;
