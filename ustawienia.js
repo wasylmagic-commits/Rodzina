@@ -99,7 +99,7 @@
     h += '<div class="card"><h3>' + I('spark', 1) + 'Поведение</h3>' +
       '<div class="row"><div class="g"><b>Листать вкладки свайпом</b><div class="mute">влево и вправо между нижними вкладками</div></div><input type="checkbox" aria-label="Листать вкладки свайпом"' + (LSk('swipe') === '0' ? '' : ' checked') + ' onchange="ustSwipe(this.checked)"></div>' +
       '<div class="row"><div class="g"><b>Анимации</b><div class="mute">выключи, если телефон тормозит</div></div><input type="checkbox" aria-label="Анимации"' + (LSk('anim') === '0' ? '' : ' checked') + ' onchange="ustAnim(this.checked)"></div></div>';
-    if (!D.moje) return h + '<div class="card"><div class="mute">Мои данные, машины и настройки семьи появятся после обновления сервера (Ещё → Обновление системы).</div></div>';
+    if (!D.moje) return h + '<div class="card"><div class="mute">Мои данные, машины и настройки семьи появятся после обновления сервера (Ещё → Настройки → Система → Обновление системы).</div></div>';
     const m = D.moje;
     h += '<div class="card"><h3>' + I('user', 1) + 'Мои данные</h3><div class="mute" style="margin-bottom:10px">Для SOS и бланка ДТП: подставятся сами, когда будет не до писанины. Телефон видит семья (кнопка «позвонить» в SOS).</div>' +
       '<label class="lb">Имя и фамилия (как в документах)</label><input id="mN" class="as-in" value="' + esc(m.nazwisko) + '" placeholder="например, Wasyl Tomczakowski">' +

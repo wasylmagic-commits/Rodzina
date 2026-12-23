@@ -14,7 +14,7 @@
     WYD.ladowanie = true;
     const m = WYD.mies;
     api('wydatki', { mies: m }).then(w => { WYD.dane = w; WYD.blad = ''; })
-      .catch(e => { WYD.blad = e.message === 'Failed to fetch' ? 'Нет связи с сервером' : /Неизвестное действие/.test(e.message) ? 'Сервер ещё не обновлён: Ещё → Система → Обновление системы' : e.message; })
+      .catch(e => { WYD.blad = e.message === 'Failed to fetch' ? 'Нет связи с сервером' : /Неизвестное действие/.test(e.message) ? 'Сервер ещё не обновлён: Ещё → Настройки → Система → Обновление системы' : e.message; })
       .finally(() => { WYD.ladowanie = false; if (TAB === 'wiecej' && PODSTR === 'wyd') render(); });
   }
   window.wydMies = function (d) { const n = przesun(WYD.mies, d); if (n > D.dzis.slice(0, 7)) return; WYD.mies = n; WYD.dane = null; WYD.blad = ''; render(); };
@@ -23,7 +23,7 @@
   window.wWydatki = function () {
     if (!WYD.mies) WYD.mies = D.dzis.slice(0, 7);
     if (!WYD.dane && !WYD.ladowanie && !WYD.blad) laduj();
-    let h = naglowek('Траты', miesNazwa(WYD.mies));
+    let h = naglowek('Деньги', miesNazwa(WYD.mies)) + kasaSeg('wyd');
     h += '<div class="seg" style="justify-content:space-between"><button style="flex:0 0 56px" onclick="wydMies(-1)" aria-label="Раньше">' + I('back', 1) + '</button><button class="on" style="flex:1 1 auto;white-space:nowrap">' + esc(miesNazwa(WYD.mies)) + '</button>' +
       '<button style="flex:0 0 56px" onclick="wydMies(1)" aria-label="Позже"' + (WYD.mies >= D.dzis.slice(0, 7) ? ' disabled style="opacity:.3"' : '') + '><span style="display:inline-block;transform:scaleX(-1)">' + I('back', 1) + '</span></button></div>';
     h += '<div class="szybko" style="gap:10px"><label class="btn" style="flex:1"><input type="file" accept="image/*" capture="environment" hidden onchange="wydFoto(this)">' + I('camera', 1) + ' Фото чека</label>' +
@@ -61,6 +61,7 @@
   // ---- чек: фото или файл → Claude → окно проверки
   const serwerPdf = () => { const v = String(D.wersja || '0.0').split('.').map(Number); return v[0] > 0 || v[1] >= 14; };
   const b64Pliku = f => new Promise((ok, zle) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1]); r.onerror = () => zle(new Error('Не получилось открыть файл')); r.readAsDataURL(f); });
+  window.kasaSeg = akt => !D.budzet ? '' : '<div class="seg"><button style="flex:1" class="' + (akt === 'wyd' ? 'on' : '') + '" onclick="wydOtworz()">Траты</button><button style="flex:1" class="' + (akt === 'budzet' ? 'on' : '') + '" onclick="budzetOtworz()">Котёл</button></div>';
   window.wydPlikMozna = () => serwerPdf();
   // кнопка «Файл» рядом с «Фото чека» (Сегодня, Списки, Траты)
   window.przyciskPliku = (h, ikona) => serwerPdf() ? '<label class="btn2" aria-label="Загрузить чек файлом" style="flex:0 0 auto;min-height:' + h + 'px;' + (ikona ? 'width:' + h + 'px;padding:0' : 'padding:0 14px') + ';justify-content:center"><input type="file" accept="application/pdf,image/*" hidden onchange="wydPlik(this)">' + I('upload', 1) + (ikona ? '' : ' Файл') + '</label>' : '';
@@ -119,7 +120,7 @@
   window.wydKto = function (id) {
     const kto = (document.querySelector('#wdKto .chip.on') || { dataset: { v: '' } }).dataset.v; if (!kto) return;
     api('wydatekKto', { id: id, kto: kto }).then(w => { WYD.dane = w; arkZamknij(); toast('Сохранено'); })
-      .catch(e => toast(/Неизвестное действие/.test(e.message) ? 'Сервер ещё не обновлён: Ещё → Система → Обновление системы' : e.message));
+      .catch(e => toast(/Неизвестное действие/.test(e.message) ? 'Сервер ещё не обновлён: Ещё → Настройки → Система → Обновление системы' : e.message));
   };
   window.wydUsun = function (id) {
     api('wydatekUsun', { id: id, mies: WYD.mies }).then(w => { WYD.dane = w; arkZamknij(); toast('Удалено'); }).catch(e => toast(e.message));

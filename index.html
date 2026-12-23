@@ -476,7 +476,7 @@
  * Przesuwanie palcem tylko między dolnymi zakładkami (jak w Serwis myjni, można wyłączyć w Настройки); na pozycjach list nigdy – kółka „сделано”, przyciski i menu „⋯”.
  * Zmiana widoczna od razu (optymistycznie), serwer dogania w tle; odświeżenie przy otwarciu, powrocie i przyciskiem.
  */
-const WERSJA_APLIKACJI = '0.14.1';
+const WERSJA_APLIKACJI = '0.15.0';
 let SZ = null;   // stan szybkiego dodawania na „Сегодня”: {tekst, stan: 'laduje'|'blad', blad}
 const LS = { get: k => { try { return localStorage.getItem('rodzina.' + k) || ''; } catch (e) { return ''; } }, set: (k, v) => { try { localStorage.setItem('rodzina.' + k, v); } catch (e) {} } };
 (function () {
@@ -676,6 +676,7 @@ function render() {
 
 /* ---------- Сегодня ---------- */
 function wDzis() {
+  // порядок: сначала то, что важно сейчас, потом кнопки, потом «на будущее»
   let h = '';
   if (D.szybko) {
     const zajety = !!(SZ && SZ.stan === 'laduje');
@@ -683,25 +684,13 @@ function wDzis() {
     if (zajety) h += '<div class="szst"><span class="kr"></span><span class="tx">Разбираю: «' + esc(SZ.tekst) + '»</span></div>';
     else if (SZ && SZ.stan === 'blad') h += '<div class="szst blad"><span class="tx">Не вышло: ' + esc(SZ.blad) + '<br><span class="mute">«' + esc(SZ.tekst) + '»</span></span><button class="btn2" onclick="szybko(SZ.tekst)">Повторить</button><button class="btn2" onclick="szybkoEdytuj()">Изменить</button></div>';
   }
-  if (D.jade) {
-    h += '<div class="card"><button class="btn jade" onclick="jade()">' + I('car') + ' Еду домой</button>' +
-      '<div class="seg" style="margin:12px 0 0">' + [0, 20, 40, 60].map(m => '<button class="' + (JADE_MIN === m ? 'on' : '') + '" onclick="JADE_MIN=' + m + ';render()">' + (m ? m + ' мин' : 'без времени') + '</button>').join('') + '</div></div>';
-  }
-  if (D.wydatkiOk && window.wydFoto) h += '<div class="szybko" style="gap:10px"><label class="btn" style="flex:1;min-width:0;min-height:60px;font-size:18px;padding:0 12px"><input type="file" accept="image/*" capture="environment" hidden onchange="wydFoto(this)">' + I('camera', 1) + ' Фото чека</label>' + przyciskPliku(60) + '</div>';
-  if (window.budzetKarta) h += budzetKarta();
-  if (window.drogaKarta) h += drogaKarta();
-  if (window.dokKarta) h += dokKarta();
   const kuch = (D.zadania || []).filter(z => z.typ === 'kuchnia' && z.status === 'nowe');
   kuch.filter(z => z.dla === D.ja.id).forEach(z => {
     h += '<div class="card pilna"><h3>' + I('alert', 1) + 'Срочно</h3><div class="t">' + esc(z.tytul) + '</div>' +
       '<button class="btn" style="width:100%;margin-top:12px" onclick="kuchniaGotowe(\'' + jsq(z.id) + '\')">' + I('check', 1) + ' Готово</button></div>';
   });
-  kuch.filter(z => z.dla !== D.ja.id).forEach(z => { h += '<div class="card"><div class="mute">' + I('clock', 1) + ' ' + esc(imie(z.dla)) + ': задание по кухне ещё не готово</div></div>'; });
-  if (D.seriaKto && (D.ja.id === D.seriaKto || D.ja.rola === 'rodzic') && (D.ja.id === D.seriaKto || D.seria.dni > 0)) h += kartaSerii();
   const dz = D.wydarzenia.filter(w => w.start.slice(0, 10) === dzis());
   h += '<div class="card"><h3>' + I('cal', 1) + 'Сегодня</h3>' + (dz.length ? dz.map(w => wierszWyd(w)).join('') : '<div class="empty mala">Ничего не запланировано</div>') + '</div>';
-  const pozniej = D.wydarzenia.filter(w => w.start.slice(0, 10) > dzis()).slice(0, 3);
-  if (pozniej.length) h += '<div class="card"><h3>' + I('clock', 1) + 'Скоро</h3>' + pozniej.map(w => wierszWyd(w, 1)).join('') + '</div>';
   if (D.ja.rola === 'dziecko') {
     // dziecko: wszystkie zadania przydzielone jej — najważniejsza karta
     const z = mojeDoZrobienia();
@@ -710,6 +699,16 @@ function wDzis() {
   } else {
     const moje = mojeDoZrobienia().filter(o => o.termin && o.termin <= dzis());
     if (moje.length) h += '<div class="card"><h3>' + I('check', 1) + 'Мои дела на сегодня</h3>' + moje.map(o => wierszPoz(o, 1)).join('') + '</div>';
+  }
+  if (D.jade) {
+    h += '<div class="card"><button class="btn jade" onclick="jade()">' + I('car') + ' Еду домой</button>' +
+      '<div class="seg" style="margin:12px 0 0">' + [0, 20, 40, 60].map(m => '<button class="' + (JADE_MIN === m ? 'on' : '') + '" onclick="JADE_MIN=' + m + ';render()">' + (m ? m + ' мин' : 'без времени') + '</button>').join('') + '</div></div>';
+  }
+  if (D.wydatkiOk && window.wydFoto) h += '<div class="szybko" style="gap:10px"><label class="btn" style="flex:1;min-width:0;min-height:60px;font-size:18px;padding:0 12px"><input type="file" accept="image/*" capture="environment" hidden onchange="wydFoto(this)">' + I('camera', 1) + ' Фото чека</label>' + przyciskPliku(60) + '</div>';
+  if (window.dokKarta) h += dokKarta();
+  const pozniej = D.wydarzenia.filter(w => w.start.slice(0, 10) > dzis()).slice(0, 3);
+  if (pozniej.length) h += '<div class="card"><h3>' + I('clock', 1) + 'Скоро</h3>' + pozniej.map(w => wierszWyd(w, 1)).join('') + '</div>';
+  if (D.ja.rola !== 'dziecko') {
     D.ludzie.filter(p => p.rola === 'dziecko').forEach(p => {
       const z = (D.pozycje || []).filter(o => !o.rodzic && o.dla === p.id && !czyZakupy(o.lista));
       const otw = z.filter(o => o.status !== 'zrobione'), zr = z.filter(o => o.status === 'zrobione');
@@ -719,6 +718,14 @@ function wDzis() {
         (zr.length ? '<div class="mute" style="margin-top:6px">' + I('check', 1) + ' Сделано недавно: ' + zr.map(o => esc(o.tytul)).slice(0, 4).join(', ') + '</div>' : '') + '</div>';
     });
   }
+  kuch.filter(z => z.dla !== D.ja.id).forEach(z => { h += '<div class="card"><div class="mute">' + I('clock', 1) + ' ' + esc(imie(z.dla)) + ': задание по кухне ещё не готово</div></div>'; });
+  if (D.seriaKto && (D.ja.id === D.seriaKto || D.ja.rola === 'rodzic') && (D.ja.id === D.seriaKto || D.seria.dni > 0)) h += kartaSerii();
+  if (window.budzetKarta) h += budzetKarta();
+  if (window.drogaKarta && !D.ja.admin) h += drogaKarta();
+  return h;
+}
+function wWiadomosci() {
+  let h = naglowek('Сообщения', '');
   const pw = D.powiadomienia.slice(0, 12);
   h += '<div class="card" id="pwkarta"><h3>' + I('bell', 1) + 'Сообщения' + (pw.some(p => p.status === 'nowe') ? '<button class="btn2 mal" onclick="przeczytane()">прочитал</button>' : '') + '</h3>' +
     (pw.length ? pw.map(p => '<div class="row pw ' + p.status + '"><div class="g"><div class="t" style="white-space:pre-line">' + linkuj(p.tekst) + '</div><div class="mute">' + esc(p.czas.slice(8, 10) + '.' + p.czas.slice(5, 7) + ' ' + p.czas.slice(11, 16)) + '</div></div></div>').join('') : '<div class="empty mala">Пока тихо</div>') + '</div>';
@@ -770,8 +777,7 @@ function pwOdswiez() {
   e.innerHTML = I('bell') + (n ? '<span style="position:absolute;top:7px;right:8px;width:10px;height:10px;border-radius:50%;background:var(--red,#ff3b30);box-shadow:0 0 0 2px var(--bg,#fff)"></span>' : '');
 }
 function pwOtworz() {
-  go('dzis');
-  setTimeout(() => { const e = document.getElementById('pwkarta'); if (e) e.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 80);
+  go('wiecej'); podstrona('wiad');
 }
 function przeczytane() { zmiana('pwCzytaj', { ids: 'wszystkie' }, d => d.powiadomienia.forEach(p => p.status = 'przeczytane')); }
 function jade() {
@@ -898,7 +904,7 @@ function wListy() {
   const wszystkie = glowne(LISTA), otwarteAll = wszystkie.filter(o => o.status !== 'zrobione'), zrobione = wszystkie.filter(o => o.status === 'zrobione');
   if (zak) h += chipyTypow(otwarteAll);
   const otwarte = zak && TYP_F ? otwarteAll.filter(o => typPoz(o) === TYP_F) : otwarteAll;
-  if (zak) h += panelPlanu(otwarte);
+  const plan = zak ? panelPlanu(otwarte) : '';
   if (!otwarte.length) h += '<div class="card"><div class="empty">' + (zak ? 'Всё куплено' : 'Здесь пусто') + '</div></div>';
   else if (zak) {
     const kolD = {}; (D.dzialy || []).forEach((d, i) => kolD[d[0]] = i);
@@ -921,6 +927,7 @@ function wListy() {
       if (w.length) h += '<div class="card"><h3' + (kl ? ' class="' + kl + '"' : '') + '>' + nazwa + ' <span class="mute">' + w.length + '</span></h3>' + w.map(o => wierszPoz(o)).join('') + '</div>';
     });
   }
+  h += plan;
   if (zrobione.length) {
     const otw = ZROBIONE_OTWARTE[LISTA];
     h += '<button class="btn2 szer" onclick="ZROBIONE_OTWARTE[LISTA]=!ZROBIONE_OTWARTE[LISTA];render()">' + I('check', 1) + (zak ? 'Куплено' : 'Сделано') + ' · ' + zrobione.length + (otw ? ' — свернуть' : '') + '</button>';
@@ -969,7 +976,7 @@ function panelPlanu(otw) {
   const klucze = Object.keys(g).sort((a, b) => g[b].n - g[a].n || g[b].oszcz - g[a].oszcz);
   if (SKLEP_F && !g[SKLEP_F]) SKLEP_F = '';
   let h = '<div class="szybko" style="gap:10px;margin-bottom:10px"><button class="btn2" style="flex:1;min-height:46px"' + (PLAN_LAD ? ' disabled' : '') + ' onclick="planSzukaj()">' + I('spark', 1) +
-    (PLAN_LAD ? ' Ищу…' : klucze.length ? ' Обновить цены' : ' Где что купить') + '</button>' +
+    (PLAN_LAD ? ' Ищу…' : klucze.length ? ' Обновить цены' : ' Где купить') + '</button>' +
     (D.wydatkiOk && window.wydFoto ? '<label class="btn" style="flex:1;min-height:46px"><input type="file" accept="image/*" capture="environment" hidden onchange="wydFoto(this)">' + I('camera', 1) + ' Фото чека</label>' + przyciskPliku(46, true) : '') + '</div>';
   if (PLAN_LAD) h += '<div class="mute plm" style="margin:-4px 0 10px">Ищу акции и цены, до минуты…</div>';
   if (!klucze.length) return h;
@@ -1199,19 +1206,18 @@ function usunPoz(id) {
 /* ---------- Ещё ---------- */
 function wWiecej() {
   if (PODSTR === 'akt') return wAktualizacja();
-  if (PODSTR === 'ust') return wUstawienia();
+  if (PODSTR === 'ust') return wUstawienia() + (D.slownikOk ? '<button class="btn2 szer" style="min-height:50px" onclick="podstrona(\'slownik\')">' + I('spark', 1) + ' Словарь семьи</button>' : '') +
+    '<button class="btn2 szer" style="min-height:50px" onclick="podstrona(\'info\')">' + I('info', 1) + ' Система: версия и обновления</button>';
   if (PODSTR === 'info') return wSystem();
   if (PODSTR === 'slownik') return wSlownik();
   if (PODSTR === 'wyd' && window.wWydatki) return wWydatki();
   if (PODSTR === 'budzet' && window.wBudzet) return wBudzet();
   if (PODSTR === 'droga' && window.wDroga) return wDroga();
-  // 0.5.0: porządek – tylko to, czego nie ma gdzie indziej. SOS jest w nagłówku, seria na «Сегодня», Wejscie w «Документы», powiadomienia w Настройки.
-  const kafle = [['gear', 'Настройки', 'цвет, фон, уведомления, мои данные, машины', 'podstrona(\'ust\')'],
-    ['info', 'Система', D.ja.admin ? 'версия и обновления' : 'версия ' + WERSJA_APLIKACJI, 'podstrona(\'info\')']];
-  if (D.slownikOk) kafle.splice(1, 0, ['spark', 'Словарь семьи', 'ваши слова и что они значат', 'podstrona(\'slownik\')']);
+  // 0.15.0: три плитки; Система и словарь — внутри Настроек, Котёл — внутри «Денег»
+  if (PODSTR === 'wiad') return wWiadomosci();
+  const kafle = [['gear', 'Настройки', 'цвет, уведомления, данные, словарь, система', 'podstrona(\'ust\')']];
   if (D.miejsca && window.wDroga) kafle.unshift(['pin', 'Дорога', 'места и маршруты, «не знаю, куда идти»', 'podstrona(\'droga\')']);
-  if (D.budzet && window.wBudzet) kafle.unshift(['wallet', 'Котёл', 'общий бюджет: кто сколько кладёт', 'budzetOtworz()']);
-  if (D.wydatkiOk && window.wydOtworz) kafle.unshift(['wallet', 'Траты', 'чеки, магазины, аналитика', 'wydOtworz()']);
+  if (D.wydatkiOk && window.wydOtworz) kafle.unshift(['wallet', 'Деньги', D.budzet ? 'траты, чеки и котёл' : 'чеки, магазины, аналитика', 'wydOtworz()']);
   return '<div class="more">' + kafle.map(([ic, t, s, f]) => '<button onclick="' + f + '"><div class="ch">' + I(ic) + '</div><div><b>' + esc(t) + '</b><span>' + esc(s) + '</span></div></button>').join('') + '</div>';
 }
 /* ---------- Словарь семьи: слова суржика, которые понимает быстрое добавление (правится здесь, Claude не нужен) ---------- */
@@ -1222,7 +1228,7 @@ function slWczytaj() {
 }
 function wSlownik() {
   if (SL === null && !SLERR) slWczytaj();
-  let h = naglowek('Словарь семьи', 'слова, которые понимает быстрое добавление');
+  let h = naglowek('Словарь семьи', 'слова, которые понимает быстрое добавление', 'ust');
   h += '<div class="card"><div class="mute" style="margin-bottom:10px">Слово на вашем суржике и что оно значит. Claude смотрит сюда при каждом добавлении. Нажми на слово в списке, чтобы поправить.</div>' +
     '<input id="slS" class="as-in" placeholder="Слово, например: таблетки" autocapitalize="none">' +
     '<input id="slZ" class="as-in" style="margin-top:8px" placeholder="Что значит, например: для посудомойки">' +
@@ -1255,7 +1261,7 @@ function slUsun(i) {
   api('slownikUsun', { slowo: o.slowo }).then(() => { toast('Удалено'); SL = null; SLERR = ''; render(); }).catch(e => toast(e.message));
 }
 function wSystem() {
-  let h = naglowek('Система', 'версия ' + WERSJA_APLIKACJI);
+  let h = naglowek('Система', 'версия ' + WERSJA_APLIKACJI, 'ust');
   h += '<div class="card"><div class="row"><div class="g">Приложение</div><b>' + WERSJA_APLIKACJI + '</b></div><div class="row"><div class="g">Сервер семьи</div><b>' + esc(D.wersja || '0.1') + '</b></div>' +
     '<div class="row"><div class="g">Ты</div><b>' + esc(D.ja.imie) + '</b></div></div>';
   if (D.ja.admin) h += '<button class="btn szer" onclick="podstrona(\'akt\')">' + I('update', 1) + ' Обновление системы</button>' +
@@ -1503,7 +1509,7 @@ pushSluchaj();
     window.__wstecz = true;
     try {
       if (TAB === 'sos' && window.sosWstecz) return sosWstecz();
-      if (PODSTR) return podstrona(PODSTR === 'akt' ? 'info' : '');
+      if (PODSTR) return podstrona(PODSTR === 'akt' ? 'info' : PODSTR === 'info' || PODSTR === 'slownik' ? 'ust' : '');
       if (stos.length) return go(stos.pop());
       if (TAB !== 'dzis') return go('dzis');
     } finally { window.__wstecz = false; }

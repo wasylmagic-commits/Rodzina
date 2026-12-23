@@ -34,14 +34,15 @@
     return '<span class="pill ' + kl + '">' + (n < 0 ? 'истёк ' : 'до ') + esc(dataPl(d.wazny_do)) + '</span>';
   };
 
+  window.dokDodaj = () => ark('<h4>Что добавить?</h4>' +
+    '<label class="btn szer" style="display:flex;align-items:center;justify-content:center;gap:6px;min-height:48px;margin:0 0 8px;color:#fff;font-size:16px;font-weight:600"><input type="file" accept="image/*" capture="environment" hidden onchange="dokZdjecia(this,1)">' + I('camera', 1) + ' Сфотографировать</label>' +
+    '<label class="btn2 szer" style="display:flex;align-items:center;justify-content:center;gap:6px;min-height:48px;margin:0 0 8px;color:var(--acc);font-size:16px;font-weight:600"><input type="file" accept="image/*,application/pdf" multiple hidden onchange="dokZdjecia(this,0)">' + I('upload', 1) + ' Загрузить файл</label>' +
+    '<a class="btn2 szer" style="min-height:48px;margin-bottom:8px" href="' + csLink() + '">' + I('note', 1) + ' CamScanner</a>' +
+    (sprOk() ? '<button class="btn2 szer" style="min-height:48px" onclick="sprNowa()">' + I('cal', 1) + ' Событие (операция, лечение…)</button>' : ''));
   window.wDok = function () {
-    if (!D.kategorie) return '<div class="card"><h3>' + I('update', 1) + 'Нужно обновление сервера</h3>Документы заработают после установки обновления: Ещё → Обновление системы.</div>';
+    if (!D.kategorie) return '<div class="card"><h3>' + I('update', 1) + 'Нужно обновление сервера</h3>Документы заработают после установки обновления: Ещё → Настройки → Система → Обновление системы.</div>';
     const wszAll = D.dokumenty || [], wsz = SZUKAJ ? wszAll : wszAll.filter(d => !d.sprawa);   // документы события лежат внутри события (в поиске видны все)
-    let h = '<div class="dwa" style="margin-bottom:14px">' +
-      '<label class="btn"><input type="file" accept="image/*" capture="environment" hidden onchange="dokZdjecia(this,1)">' + I('camera', 1) + 'Сфотографировать</label>' +
-      '<label class="btn btn-j"><input type="file" accept="image/*,application/pdf" multiple hidden onchange="dokZdjecia(this,0)">' + I('upload', 1) + 'Загрузить</label></div>' +
-      '<a class="btn2 szer" style="margin:-4px 0 14px" href="' + csLink() + '">' + I('note', 1) + 'CamScanner</a>';
-    if (sprOk()) h += '<button class="btn2 szer" style="margin:-4px 0 14px" onclick="sprNowa()">' + I('cal', 1) + 'Новое событие (операция, лечение…)</button>';
+    let h = '<button class="btn szer" style="min-height:54px" onclick="dokDodaj()">' + I('plus', 1) + ' Добавить</button>';
     h += dokKarta();
     if (wszAll.length > 6) h += '<input type="search" placeholder="Поиск по документам" value="' + esc(SZUKAJ) + '" oninput="dokSzukaj(this.value)">';
     const licz = k => wsz.filter(d => d.kategoria === k).length;

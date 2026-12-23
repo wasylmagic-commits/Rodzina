@@ -59,7 +59,7 @@
   // страница «Дорога» (управление местами)
   window.wDroga = function () {
     let h = naglowek('Дорога', 'места и маршруты');
-    if (!D.miejsca) return h + '<div class="card">Сервер ещё не обновлён: Ещё → Система → Обновление системы.</div>';
+    if (!D.miejsca) return h + '<div class="card">Сервер ещё не обновлён: Ещё → Настройки → Система → Обновление системы.</div>';
     const rodzic = D.ja.rola === 'rodzic', wszystkie = rodzic ? D.miejsca : moje();
     h += '<button class="btn szer" onclick="drogaForma()">' + I('plus', 1) + ' Добавить место</button>';
     if (D.adresDomu && !wszystkie.some(m => /дом|dom|home/i.test(m.nazwa))) h += '<button class="btn2 szer" style="margin-top:10px" onclick="drogaDom()">' + I('home', 1) + ' Добавить «Дом» (адрес из настроек)</button>';

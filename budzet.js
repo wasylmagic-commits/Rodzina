@@ -12,6 +12,10 @@
     if (!b.ustawione) return '<div class="card"><h3>' + I('wallet', 1) + 'Котёл</h3><div class="mute">Общий бюджет ещё не настроен.</div>' +
       '<button class="btn2 szer" style="margin-top:10px" onclick="budzetOtworz()">Настроить</button></div>';
     const ja = b.osoby.find(o => o.id === D.ja.id), wszyscy = b.osoby.every(o => o.wplacil);
+    // свёрнуто в строчку, пока не пора платить (до срока больше 10 дней или уже переведено) и не пора пересматривать проценты
+    const dni = Math.round((new Date(String(b.doDnia).slice(0, 10)) - new Date(D.dzis)) / 86400000);
+    if (ja && (ja.wplacil || dni > 10) && !(b.przegladDni !== null && b.przegladDni >= 90))
+      return '<div class="card" onclick="budzetOtworz()" style="cursor:pointer"><h3 style="margin:0">' + I('wallet', 1) + 'Котёл на ' + esc(b.celNazwa) + ' <span class="mute" style="margin-left:auto;font-weight:500">' + (ja.wplacil ? '✓ переведено' : zl(ja.kwota) + ' · до ' + dd(b.doDnia)) + '</span></h3></div>';
     let h = '<div class="card"><h3>' + I('wallet', 1) + 'Котёл на ' + esc(b.celNazwa) + ' <span class="mute" style="margin-left:auto;font-weight:500">' + zl(b.suma) + ' · до ' + dd(b.doDnia) + '</span></h3>';
     h += b.osoby.map(o => '<div class="row"><div class="g"><div class="t">' + esc(o.id === D.ja.id ? o.imie + ' (я)' : o.imie) + ' <span class="mute">· ' + o.proc + '%</span></div>' +
       '<div class="mute">' + (o.wplacil ? 'перевёл(а) ' + esc(dd(o.czas)) : o.dzien ? 'зарплата ~' + o.dzien + '-го' : 'ждём') + '</div></div>' +
@@ -55,8 +59,8 @@
 
   window.wBudzet = function () {
     const b = D.budzet;
-    let h = naglowek('Котёл', 'общий бюджет: кто сколько кладёт');
-    if (!b) return h + '<div class="card"><div class="mute">Сервер ещё не обновлён: Ещё → Система → Обновление системы.</div></div>';
+    let h = naglowek('Деньги', 'общий бюджет: кто сколько кладёт') + (window.kasaSeg ? kasaSeg('budzet') : '');
+    if (!b) return h + '<div class="card"><div class="mute">Сервер ещё не обновлён: Ещё → Настройки → Система → Обновление системы.</div></div>';
     if (!BF) BF = formaZ(b);
     const suma = BF.pozycje.reduce((t, x) => t + liczba(x[1]), 0), rodz = b.rodzice || [];
     const proc = rodz.reduce((t, r) => t + liczba(BF.udz[r.id]), 0);
@@ -103,6 +107,6 @@
     const btn = document.getElementById('bZap'); if (btn) { btn.disabled = true; btn.textContent = 'Сохраняю…'; }
     api('budzetZapisz', { pozycje: JSON.stringify(poz), udzialy: JSON.stringify(udz), dni: JSON.stringify(dni), konto: BF.konto, termin: BF.termin })
       .then(w => { BF = null; przyjmij(w); PODSTR = ''; TAB = 'dzis'; LS.set('tab', 'dzis'); render(); window.scrollTo(0, 0); toast('Котёл сохранён'); })
-      .catch(e => { if (btn) { btn.disabled = false; btn.innerHTML = I('check', 1) + ' Сохранить'; } toast(/Неизвестное действие/.test(e.message) ? 'Сервер ещё не обновлён: Ещё → Система → Обновление системы' : e.message); });
+      .catch(e => { if (btn) { btn.disabled = false; btn.innerHTML = I('check', 1) + ' Сохранить'; } toast(/Неизвестное действие/.test(e.message) ? 'Сервер ещё не обновлён: Ещё → Настройки → Система → Обновление системы' : e.message); });
   };
 })();
